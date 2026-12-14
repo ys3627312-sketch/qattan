@@ -40,12 +40,32 @@ let currentOrdersFilter = 'all';
 const STORAGE_KEYS = {
   cart: 'qattan_cart',
   favorites: 'qattan_favorites',
+  myOrders: 'qattan_myOrders',
   darkMode: 'qattan_darkMode',
   lastProduct: 'qattan_lastProduct',
   clientId: 'qattan_clientId'
 };
 
 const MAX_QTY = 10;
+
+// Arabic-script detection, used to tag text so browsers, screen readers and font
+// fallback treat it as Arabic while the surrounding UI stays English.
+const ARABIC_TEXT_RE = /[\u0600-\u06FF\u0750-\u077F]/;
+
+function arabicAttrs(text) {
+  return ARABIC_TEXT_RE.test(String(text || '')) ? ' lang="ar" dir="rtl"' : '';
+}
+
+function applyTextDirection(el, text) {
+  if (!el) return;
+  if (ARABIC_TEXT_RE.test(String(text || ''))) {
+    el.setAttribute('lang', 'ar');
+    el.setAttribute('dir', 'rtl');
+  } else {
+    el.removeAttribute('lang');
+    el.removeAttribute('dir');
+  }
+}
 
 const AVAILABLE_COLORS = [
   { id: 'black', name: 'Black', hex: '#1a1a1a' },
@@ -117,10 +137,31 @@ function showToast(msg) {
 }
 
 function playSound() {
-  const audio = document.getElementById('successSound');
-  if (audio) {
-    audio.currentTime = 0;
-    audio.play().catch(() => {});
+  // Synthesised two-note chime: no external audio file, so nothing to block or fail.
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    // Browsers only allow audio after a real interaction; skip quietly otherwise.
+    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+    const ctx = new Ctx();
+    const start = ctx.currentTime;
+    [880, 1318.5].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const at = start + i * 0.11;
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, at);
+      gain.gain.exponentialRampToValueAtTime(0.16, at + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + 0.38);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + 0.4);
+    });
+    setTimeout(() => ctx.close().catch(() => {}), 900);
+  } catch (e) {
+    // Audio is a nicety; never let it break the order flow.
   }
 }
 
@@ -136,6 +177,62 @@ function restoreScroll() {
   document.documentElement.style.overflow = '';
   document.body.classList.remove('admin-open');
   document.body.classList.remove('admin-logged-in');
+}
+
+// Reveal the shell as soon as it is ready instead of waiting on the network.
+function revealPage() {
+  document.body.style.visibility = 'visible';
+  const loader = document.getElementById('pageLoader');
+  if (loader && !loader.classList.contains('is-hidden')) {
+    loader.classList.add('is-hidden');
+    setTimeout(() => loader.remove(), 420);
+  }
+}
+
+function skeletonCard() {
+  return `
+    <div class="product-card skeleton-card" aria-hidden="true">
+      <div class="product-image-wrap skeleton-block"></div>
+      <div class="product-info">
+        <div class="skeleton-line skeleton-line-sm"></div>
+        <div class="skeleton-line"></div>
+        <div class="skeleton-line skeleton-line-sm"></div>
+      </div>
+    </div>
+  `;
+}
+
+function renderSkeletons() {
+  ['newArrivalsContainer', 'itemsContainer'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = Array.from({ length: 4 }, skeletonCard).join('');
+  });
+}
+
+function loadLocalOrders() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.myOrders) || '[]');
+  } catch (e) {
+    return [];
+  }
+}
+
+function saveLocalOrder(orderData, summary, total) {
+  try {
+    const list = loadLocalOrders();
+    list.unshift({
+      orderId: orderData.orderId || '',
+      createdAtLocal: orderData.createdAtLocal,
+      status: orderData.status || 'new',
+      customerName: orderData.customerName,
+      customerPhoneLocal: orderData.customerPhoneLocal,
+      summary,
+      total
+    });
+    localStorage.setItem(STORAGE_KEYS.myOrders, JSON.stringify(list.slice(0, 30)));
+  } catch (e) {
+    console.error('saveLocalOrder error:', e);
+  }
 }
 
 // =====================================================
@@ -342,10 +439,16 @@ function applyStoreConfig() {
   if (drawerName) drawerName.textContent = storeConfig.name;
 
   const addr = document.getElementById('storeAddress');
-  if (addr) addr.textContent = storeConfig.address;
+  if (addr) {
+    addr.textContent = storeConfig.address;
+    applyTextDirection(addr, storeConfig.address);
+  }
 
   const hrs = document.getElementById('workingHours');
-  if (hrs) hrs.textContent = storeConfig.workingHours;
+  if (hrs) {
+    hrs.textContent = storeConfig.workingHours;
+    applyTextDirection(hrs, storeConfig.workingHours);
+  }
 
   const phone = document.getElementById('footerPhone');
   if (phone) phone.textContent = (storeConfig.phone || '').replace(/^20/, '0');
@@ -366,7 +469,12 @@ function applyStoreConfig() {
 
   const footerText = document.getElementById('footerText');
   if (footerText) {
-    footerText.textContent = `© 2025 ${storeConfig.name} | All rights reserved`;
+    footerText.textContent = `© ${new Date().getFullYear()} ${storeConfig.name} | All rights reserved`;
+  }
+
+  const eyebrow = document.getElementById('heroEyebrow');
+  if (eyebrow) {
+    eyebrow.textContent = `Collection ${new Date().getFullYear()}`;
   }
 }
 
@@ -406,6 +514,31 @@ function renderStars(rating) {
   return html;
 }
 
+// Reviews are read once per page load and reused by every grid on the page.
+let reviewsCache = null;
+
+async function getAllReviews() {
+  if (reviewsCache) return reviewsCache;
+  try {
+    const snap = await getDocs(collection(db, 'reviews'));
+    reviewsCache = snap.docs.map(d => d.data());
+  } catch (e) {
+    console.error('Error loading reviews:', e);
+    reviewsCache = [];
+  }
+  return reviewsCache;
+}
+
+function applyReviewStats(allReviews) {
+  products.forEach(p => {
+    const productReviews = allReviews.filter(r => r.productId === p.id);
+    p.totalRatings = productReviews.length;
+    p.avgRating = productReviews.length > 0
+      ? productReviews.reduce((sum, r) => sum + r.rating, 0) / productReviews.length
+      : 0;
+  });
+}
+
 function renderProductCard(p) {
   const isFav = favorites.includes(p.id);
   const hasOffer = p.offerPrice && p.offerPrice < p.price;
@@ -429,12 +562,12 @@ function renderProductCard(p) {
         <button class="fav-btn ${isFav ? 'active' : ''}" data-fav-id="${p.id}" aria-label="Favorite">
           <i class="fas fa-heart"></i>
         </button>
-        <img class="product-image" src="${escapeHtml(buildImageUrl(p.image, p.name))}" alt="${escapeHtml(p.name)}" loading="lazy">
+        <img class="product-image" src="${escapeHtml(buildImageUrl(p.image, p.name))}" alt="${escapeHtml(p.name)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://placehold.co/400x533/f0ebe1/1a1a1a?text=Qattan';">
         <button class="quick-view-btn" data-qv-id="${p.id}">Quick View</button>
       </div>
       <div class="product-info">
         <p class="product-category-label">${categoryLabels[p.category] || ''}</p>
-        <h3 class="product-name">${escapeHtml(p.name)}</h3>
+        <h3 class="product-name"${arabicAttrs(p.name)}>${escapeHtml(p.name)}</h3>
         <div class="product-rating">
           <div class="stars">${renderStars(p.avgRating || 0)}</div>
           <span class="rating-count">(${p.totalRatings || 0})</span>
@@ -452,20 +585,7 @@ async function renderProducts() {
   const container = document.getElementById('itemsContainer');
   if (!container) return;
 
-  try {
-    const snap = await getDocs(collection(db, 'reviews'));
-    const allReviews = snap.docs.map(d => d.data());
-
-    products.forEach(p => {
-      const productReviews = allReviews.filter(r => r.productId === p.id);
-      p.totalRatings = productReviews.length;
-      p.avgRating = productReviews.length > 0
-        ? productReviews.reduce((sum, r) => sum + r.rating, 0) / productReviews.length
-        : 0;
-    });
-  } catch(e) {
-    console.error('Error loading reviews for cards:', e);
-  }
+  applyReviewStats(await getAllReviews());
 
   const filtered = getFilteredProducts();
 
@@ -493,20 +613,7 @@ async function renderFeatured() {
   const container = document.getElementById('newArrivalsContainer');
   if (!container) return;
 
-  try {
-    const snap = await getDocs(collection(db, 'reviews'));
-    const allReviews = snap.docs.map(d => d.data());
-
-    products.forEach(p => {
-      const productReviews = allReviews.filter(r => r.productId === p.id);
-      p.totalRatings = productReviews.length;
-      p.avgRating = productReviews.length > 0
-        ? productReviews.reduce((sum, r) => sum + r.rating, 0) / productReviews.length
-        : 0;
-    });
-  } catch(e) {
-    console.error('Error loading reviews for featured:', e);
-  }
+  applyReviewStats(await getAllReviews());
 
   const featured = products.filter(p => p.isNew).slice(0, 4);
 
@@ -523,20 +630,7 @@ async function renderNewArrivals() {
   const container = document.getElementById('newItemsContainer');
   if (!container) return;
 
-  try {
-    const snap = await getDocs(collection(db, 'reviews'));
-    const allReviews = snap.docs.map(d => d.data());
-
-    products.forEach(p => {
-      const productReviews = allReviews.filter(r => r.productId === p.id);
-      p.totalRatings = productReviews.length;
-      p.avgRating = productReviews.length > 0
-        ? productReviews.reduce((sum, r) => sum + r.rating, 0) / productReviews.length
-        : 0;
-    });
-  } catch(e) {
-    console.error('Error loading reviews for new arrivals:', e);
-  }
+  applyReviewStats(await getAllReviews());
 
   const newOnes = products.filter(p => p.isNew);
 
@@ -577,12 +671,12 @@ function renderOffers() {
     const finalPrice = totalBeforeDiscount - (totalBeforeDiscount * (b.discountPercent / 100));
 
     return `
-      <div class="offer-card" style="background: linear-gradient(135deg, #fff8e1, #fdf2d0); border: 2px solid #f1c40f;">
-        <span class="offer-tag" style="background:#e74c3c; color:#fff; font-size:0.9rem;">Save ${b.discountPercent}%</span>
-        <h3 class="offer-title" style="color:#b7330f;">${escapeHtml(b.title)}</h3>
-        <p class="offer-desc" style="color:#7f5a1f; font-weight:600;">${escapeHtml(b.desc)}</p>
-        <p style="font-size:0.9rem; color:#5a3d0c; margin-bottom:10px;">Buy <strong>${b.requiredCount}</strong> items at a special price!</p>
-        <button class="offer-action" data-bundle-id="${b.id}" style="background:#e74c3c; color:#fff;">Discover Offer</button>
+      <div class="offer-card">
+        <span class="offer-tag">Save ${b.discountPercent}%</span>
+        <h3 class="offer-title"${arabicAttrs(b.title)}>${escapeHtml(b.title)}</h3>
+        <p class="offer-desc"${arabicAttrs(b.desc)}>${escapeHtml(b.desc)}</p>
+        <p class="offer-meta">Buy <strong>${b.requiredCount}</strong> items at a special price!</p>
+        <button class="offer-action" data-bundle-id="${b.id}">Discover Offer</button>
       </div>
     `;
   }).join('');
@@ -599,20 +693,7 @@ async function renderFavorites() {
   const container = document.getElementById('favoritesContainer');
   if (!container) return;
 
-  try {
-    const snap = await getDocs(collection(db, 'reviews'));
-    const allReviews = snap.docs.map(d => d.data());
-
-    products.forEach(p => {
-      const productReviews = allReviews.filter(r => r.productId === p.id);
-      p.totalRatings = productReviews.length;
-      p.avgRating = productReviews.length > 0
-        ? productReviews.reduce((sum, r) => sum + r.rating, 0) / productReviews.length
-        : 0;
-    });
-  } catch(e) {
-    console.error('Error loading reviews for favorites:', e);
-  }
+  applyReviewStats(await getAllReviews());
 
   const favs = products.filter(p => favorites.includes(p.id));
 
@@ -812,7 +893,7 @@ async function renderProductDetails(id) {
   container.innerHTML = `
     <div class="product-gallery">
       <div class="product-gallery-main">
-        <img id="mainImage" src="${escapeHtml(buildImageUrl(uniqueImgs[0], p.name))}" alt="${escapeHtml(p.name)}">
+        <img id="mainImage" src="${escapeHtml(buildImageUrl(uniqueImgs[0], p.name))}" alt="${escapeHtml(p.name)}" onerror="this.onerror=null;this.src='https://placehold.co/800x1000/f0ebe1/1a1a1a?text=Qattan';">
       </div>
       ${uniqueImgs.length > 1 ? `
         <div class="product-gallery-thumbs">
@@ -829,7 +910,7 @@ async function renderProductDetails(id) {
       <p style="font-size:0.72rem;letter-spacing:2px;color:var(--accent);font-weight:700;">
         ${categoryLabels[p.category] || ''}
       </p>
-      <h1 class="product-details-title">${escapeHtml(p.name)}</h1>
+      <h1 class="product-details-title"${arabicAttrs(p.name)}>${escapeHtml(p.name)}</h1>
 
       <div class="product-details-rating">
         <div class="stars">${renderStars(dynamicAvgRating)}</div>
@@ -841,7 +922,7 @@ async function renderProductDetails(id) {
         ${hasOffer ? `<span class="old">${formatPrice(p.price)}</span>` : ''}
       </div>
 
-      <p class="product-description">${escapeHtml(p.description || '')}</p>
+      <p class="product-description"${arabicAttrs(p.description)}>${escapeHtml(p.description || '')}</p>
 
       ${p.sizes && p.sizes.length ? `
         <div class="option-section">
@@ -1354,9 +1435,14 @@ async function sendOrder() {
     createdAtLocal: new Date().toISOString()
   };
 
+  // Open the WhatsApp tab while we are still inside the click handler. Once the
+  // Firestore write is awaited the browser treats the window as a blocked popup.
+  const waWin = window.open('', '_blank');
+
   const firestoreId = await saveOrderToFirebase(orderData);
 
   if (!firestoreId) {
+    if (waWin) waWin.close();
     showToast('Failed to send order — please try again');
     return;
   }
@@ -1377,7 +1463,10 @@ async function sendOrder() {
       }
     }
   });
-  await saveStoreData();
+  // Stock lives in the admin-only store document; only write it back as the admin.
+  if (isAdminLoggedIn) {
+    await saveStoreData();
+  }
 
   let msg = `New order from ${storeConfig.name}\n`;
   msg += `━━━━━━━━━━━━━━━━━━━\n`;
@@ -1412,7 +1501,14 @@ async function sendOrder() {
   showToast('Order sent successfully');
   playSound();
 
-  window.open(`https://wa.me/${storeConfig.phone}?text=${encodeURIComponent(msg)}`, '_blank');
+  saveLocalOrder(orderData, summary, total);
+
+  const waUrl = `https://wa.me/${storeConfig.phone}?text=${encodeURIComponent(msg)}`;
+  if (waWin) {
+    waWin.location.href = waUrl;
+  } else {
+    window.open(waUrl, '_blank');
+  }
 }
 
 // =====================================================
@@ -1433,10 +1529,19 @@ async function renderCustomerOrders() {
 
   container.innerHTML = '<div class="empty-state"><i class="fas fa-spinner fa-spin"></i><p>Loading...</p></div>';
 
-  const list = await loadOrdersFromFirebase('all', true);
+  const remote = await loadOrdersFromFirebase('all', true);
+  // Firestore only lets the admin read the orders collection, so fall back to the
+  // orders this device placed.
+  const list = remote.length > 0 ? remote : loadLocalOrders();
 
   if (list.length === 0) {
-    container.innerHTML = '<div class="empty-state"><i class="fas fa-box-open"></i><p>No orders yet</p></div>';
+    container.innerHTML = `
+      <div class="empty-state">
+        <i class="fas fa-box-open"></i>
+        <p>No orders yet</p>
+        <p class="empty-state-hint">Orders you place on this device show up here.</p>
+      </div>
+    `;
     return;
   }
 
@@ -3081,7 +3186,22 @@ async function init() {
   populateAreas();
   setupScrollTop();
 
-  await loadStoreData();
+  const navbarEl = document.getElementById('mainNavbar');
+  if (navbarEl) {
+    const syncNavbar = () => navbarEl.classList.toggle('is-scrolled', window.scrollY > 6);
+    window.addEventListener('scroll', syncNavbar, { passive: true });
+    syncNavbar();
+  }
+
+  // Show the page shell immediately and let the data fill in.
+  renderSkeletons();
+  revealPage();
+
+  try {
+    await loadStoreData();
+  } catch (e) {
+    console.error('loadStoreData failed:', e);
+  }
 
   applyStoreConfig();
   renderFeatured();
@@ -3263,15 +3383,6 @@ async function init() {
   });
 
   setupAdminLogin();
-
-  setTimeout(() => {
-    const loader = document.getElementById('pageLoader');
-    if (loader) {
-      loader.style.opacity = '0';
-      setTimeout(() => loader.remove(), 400);
-    }
-    document.body.style.visibility = 'visible';
-  }, 400);
 }
 
 init();

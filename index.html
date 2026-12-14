@@ -4,10 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Qattan | Premium Clothing</title>
+  <meta name="description" content="Qattan — handpicked clothing for every moment of your day. Premium quality, fair prices and delivery everywhere.">
+  <meta name="theme-color" content="#faf8f3">
+  <meta property="og:title" content="Qattan | Premium Clothing">
+  <meta property="og:description" content="Handpicked clothing for every moment of your day.">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%231a1a1a'/%3E%3Ctext x='32' y='46' font-family='Georgia,serif' font-size='38' font-weight='700' text-anchor='middle' fill='%23c9a961'%3EQ%3C/text%3E%3C/svg%3E">
   
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Playfair+Display:wght@600;700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Cairo:wght@400;500;600;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
   
   <link rel="stylesheet" href="style.css">
@@ -16,6 +22,8 @@
   <style>
     html { background: #faf8f3; }
     @keyframes spinLoader { to { transform: rotate(360deg); } }
+    #pageLoader { transition: opacity 0.4s ease; }
+    #pageLoader.is-hidden { opacity: 0; pointer-events: none; }
   </style>
 </head>
 <body style="visibility: hidden;">
@@ -62,7 +70,7 @@
   <div id="homePage" class="page active-page">
     <section class="hero">
       <div class="hero-content">
-        <p class="hero-eyebrow">Collection 2025</p>
+        <p class="hero-eyebrow" id="heroEyebrow">Collection</p>
         <h1 class="hero-title">Effortless Elegance</h1>
         <p class="hero-subtitle">Handpicked clothing for every moment of your day. Premium quality, fair prices, and delivery everywhere.</p>
         <div class="hero-actions">
@@ -71,7 +79,7 @@
         </div>
       </div>
       <div class="hero-image">
-        <img src="https://images.unsplash.com/photo-1490481651871-ab68de25d43d?w=800&q=80" alt="Qattan Collection">
+        <img id="heroImage" src="https://i.yourimageshare.com/szoma6BRIm.jpg" alt="Qattan collection" fetchpriority="high">
       </div>
     </section>
 
@@ -266,8 +274,6 @@
 <a href="https://wa.me/201225899225" id="whatsappFab" class="whatsapp-fab" target="_blank" rel="noopener noreferrer" title="Contact us"><i class="fab fa-whatsapp"></i></a>
 <button class="scroll-top" id="scrollTopBtn" aria-label="Back to top"><i class="fas fa-chevron-up"></i></button>
 
-<audio id="successSound" preload="auto"><source src="https://www.soundjay.com/misc/sounds/bell-ringing-05.mp3" type="audio/mpeg"></audio>
-
 <!-- Mobile Drawer Menu -->
 <div id="mobileDrawer" class="mobile-drawer" aria-hidden="true">
   <div class="mobile-drawer-overlay" id="drawerOverlay"></div>
@@ -311,5 +317,16 @@
 </div>
 
 <script type="module" src="script.js"></script>
+<script>
+  // Safety net: if the app script never finishes loading (blocked CDN, network
+  // error, JS exception) the page must still be readable instead of staying blank.
+  setTimeout(function () {
+    if (document.body && document.body.style.visibility === 'hidden') {
+      document.body.style.visibility = 'visible';
+      var loader = document.getElementById('pageLoader');
+      if (loader) loader.remove();
+    }
+  }, 6000);
+</script>
 </body>
 </html>
