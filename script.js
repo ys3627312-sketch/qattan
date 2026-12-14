@@ -442,7 +442,7 @@ async function loadAllReviews() {
 // Store Config
 // =====================================================
 function applyStoreConfig() {
-  document.title = storeConfig.name + ' | هدوم رجالي';
+  document.title = 'قطان | هدوم رجالي';
 
   // The wordmark stays Arabic whatever the store config spells; the config name
   // goes in the small latin sub-label beside it.
