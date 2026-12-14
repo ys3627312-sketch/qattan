@@ -5,21 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>قطان | هدوم رجالي</title>
   <meta name="description" content="قطان — هدوم رجالي بقطن مصري ١٠٠٪. قصّات هادية وتفاصيل تفرق، وتوصيل لكل المحافظات.">
-  <meta name="theme-color" content="#f2efe7">
+  <meta name="theme-color" content="#0a0a0a">
   <meta property="og:title" content="قطان | هدوم رجالي">
   <meta property="og:description" content="هدوم رجالي بقطن مصري ١٠٠٪. قصّات هادية وتفاصيل تفرق.">
   <meta property="og:type" content="website">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314130f'/%3E%3Ctext x='32' y='45' font-family='serif' font-size='36' font-weight='700' text-anchor='middle' fill='%23a9834a'%3E%D9%82%3C/text%3E%3C/svg%3E">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='10' fill='%230a0a0a'/%3E%3Ctext x='32' y='45' font-family='sans-serif' font-size='36' font-weight='900' text-anchor='middle' fill='%23ccff00'%3E%D9%82%3C/text%3E%3C/svg%3E">
 
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;800;900&family=Amiri:ital,wght@0,700;1,700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
 
   <link rel="stylesheet" href="style.css">
 
   <style>
-    html { background: #f2efe7; }
+    html { background: #0a0a0a; }
     @keyframes spinLoader { to { transform: rotate(360deg); } }
     #pageLoader { transition: opacity 0.4s ease; }
     #pageLoader.is-hidden { opacity: 0; pointer-events: none; }
@@ -27,20 +27,18 @@
 </head>
 <body style="visibility: hidden;">
 
-<div id="pageLoader" style="position:fixed;inset:0;background:#f2efe7;z-index:99999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;">
-  <div style="width:44px;height:44px;border:2px solid #d9d2c3;border-top-color:#a9834a;border-radius:50%;animation:spinLoader 0.9s linear infinite;"></div>
-  <p style="font-family:'Amiri',serif;color:#14130f;font-weight:700;font-size:1.05rem;letter-spacing:0.02em;">قطان</p>
+<div id="pageLoader" style="position:fixed;inset:0;background:#0a0a0a;z-index:99999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;">
+  <div style="width:44px;height:44px;border:3px solid #262626;border-top-color:#ccff00;border-radius:50%;animation:spinLoader 0.8s linear infinite;"></div>
+  <p style="font-family:'Cairo',sans-serif;color:#f4f1ea;font-weight:900;font-size:1.4rem;letter-spacing:-0.02em;">قطان</p>
 </div>
+
+<div class="noise" aria-hidden="true"></div>
 
 <header class="site-header" id="mainNavbar">
   <div class="header-inner">
-    <button class="menu-toggle" id="menuToggle" aria-label="القائمة">
-      <i class="fas fa-bars"></i>
-    </button>
-
     <div class="brand" id="logoLink">
       <span class="brand-mark" id="storeName">قطان</span>
-      <span class="brand-sub">QATTAN</span>
+      <span class="brand-sub">QATTAN / CAIRO</span>
     </div>
 
     <nav class="nav-links" aria-label="التنقل الرئيسي">
@@ -62,21 +60,9 @@
         <i class="fas fa-shopping-bag"></i>
         <span class="cart-count" id="cartCount">0</span>
       </button>
-    </div>
-  </div>
-
-  <div class="ribbon" aria-hidden="true">
-    <div class="ribbon-track">
-      <span>قطن مصري ١٠٠٪</span><span class="dot">·</span>
-      <span>قصّات هادية</span><span class="dot">·</span>
-      <span>توصيل لكل المحافظات</span><span class="dot">·</span>
-      <span>استبدال خلال ١٤ يوم</span><span class="dot">·</span>
-      <span>الدفع عند الاستلام</span><span class="dot">·</span>
-      <span>قطن مصري ١٠٠٪</span><span class="dot">·</span>
-      <span>قصّات هادية</span><span class="dot">·</span>
-      <span>توصيل لكل المحافظات</span><span class="dot">·</span>
-      <span>استبدال خلال ١٤ يوم</span><span class="dot">·</span>
-      <span>الدفع عند الاستلام</span><span class="dot">·</span>
+      <button class="menu-toggle" id="menuToggle" aria-label="القائمة">
+        <i class="fas fa-bars"></i>
+      </button>
     </div>
   </div>
 </header>
@@ -85,51 +71,69 @@
 
   <div id="homePage" class="page active-page">
 
-    <section class="hero">
-      <div class="hero-copy">
-        <p class="hero-eyebrow" id="heroEyebrow">المجموعة</p>
-        <h1 class="hero-title">هدوم بسيطة،<br>معمولة تعيش.</h1>
-        <p class="hero-subtitle">قطن مصري ١٠٠٪، قصّات هادية، وتفاصيل تفرق في اللبس اليومي. اختار مقاسك وإحنا نوصّلك لباب البيت.</p>
-        <div class="hero-actions">
-          <button class="btn-primary" id="heroShopBtn">اتفرج على المجموعة</button>
-          <button class="btn-outline" id="heroNewBtn">وصل حديثاً</button>
-        </div>
-        <dl class="hero-facts">
-          <div><dt>الخامة</dt><dd>قطن مصري</dd></div>
-          <div><dt>التوصيل</dt><dd>٢–٤ أيام</dd></div>
-          <div><dt>الدفع</dt><dd>عند الاستلام</dd></div>
-        </dl>
+    <section class="masthead">
+      <div class="masthead-top">
+        <p class="masthead-eyebrow" id="heroEyebrow">قطن مصري ١٠٠٪ — القاهرة</p>
+        <p class="masthead-note">قصّات واسعة · خامة تتغسل ومتعيش</p>
       </div>
 
-      <figure class="hero-figure">
+      <h1 class="masthead-title">
+        <span class="line line-1">هدوم</span>
+        <span class="line line-2">بسيطة<span class="dot">.</span></span>
+        <span class="line line-3">معمولة تعيش<span class="dot">.</span></span>
+      </h1>
+
+      <div class="masthead-body">
+        <p class="masthead-sub">مش بنلاحق الترند. بنعمل قطعة واحدة صح، بقصة تناسب جسمك، وخامة تستحمل الغسيل والشغل والليل.</p>
+        <div class="masthead-actions">
+          <button class="btn-primary" id="heroShopBtn">اتفرج على الدروب</button>
+          <button class="btn-outline" id="heroNewBtn">آخر نزلة</button>
+        </div>
+      </div>
+
+      <figure class="masthead-figure">
         <img id="heroImage" src="https://i.yourimageshare.com/szoma6BRIm.jpg" alt="تيشيرت قطان قطن مصري" fetchpriority="high">
+        <span class="sticker sticker-1">DROP ٠١</span>
+        <span class="sticker sticker-2">قطن ١٠٠٪</span>
         <figcaption>تيشيرت قطن — أسود</figcaption>
       </figure>
     </section>
 
-    <section class="section">
-      <header class="section-head">
-        <div>
-          <span class="section-index">٠١</span>
-          <h2 class="section-title">وصل حديثاً</h2>
-        </div>
-        <a href="#" class="section-link" data-page="new">كل الجديد <i class="fas fa-arrow-left"></i></a>
+    <div class="ticker" aria-hidden="true">
+      <div class="ticker-track">
+        <span>وصل حديثاً</span><span class="tick-dot">✦</span>
+        <span>قطن مصري ١٠٠٪</span><span class="tick-dot">✦</span>
+        <span>توصيل لكل المحافظات</span><span class="tick-dot">✦</span>
+        <span>استبدال ١٤ يوم</span><span class="tick-dot">✦</span>
+        <span>الدفع عند الاستلام</span><span class="tick-dot">✦</span>
+        <span>وصل حديثاً</span><span class="tick-dot">✦</span>
+        <span>قطن مصري ١٠٠٪</span><span class="tick-dot">✦</span>
+        <span>توصيل لكل المحافظات</span><span class="tick-dot">✦</span>
+        <span>استبدال ١٤ يوم</span><span class="tick-dot">✦</span>
+        <span>الدفع عند الاستلام</span><span class="tick-dot">✦</span>
+      </div>
+    </div>
+
+    <section class="block reveal">
+      <header class="block-head">
+        <h2 class="block-title">آخر نزلة</h2>
+        <a href="#" class="block-link" data-page="new">شوف الكل <i class="fas fa-arrow-left"></i></a>
       </header>
-      <div id="newArrivalsContainer" class="featured-grid"></div>
+      <div id="newArrivalsContainer" class="drop-grid"></div>
     </section>
 
-    <section class="filter-band">
-      <div class="filter-inner">
+    <section class="shop-bar">
+      <div class="shop-bar-inner">
         <div class="categories-row">
           <button class="cat-pill active-cat" data-cat="tshirts">تيشيرتات</button>
           <button class="cat-pill" data-cat="pants">بناطيل</button>
           <button class="cat-pill" data-cat="shoes">أحذية</button>
           <button class="cat-pill" data-cat="all">الكل</button>
         </div>
-        <div class="filter-actions">
+        <div class="shop-tools">
           <div class="search-wrap">
             <i class="fas fa-search"></i>
-            <input type="search" id="menuSearch" placeholder="ابحث في المتجر…" autocomplete="off">
+            <input type="search" id="menuSearch" placeholder="دوّر على حاجة…" autocomplete="off">
           </div>
           <select id="sortSelect" class="sort-select" aria-label="الترتيب">
             <option value="default">الترتيب الافتراضي</option>
@@ -141,30 +145,32 @@
       </div>
     </section>
 
-    <section class="section">
-      <header class="section-head">
-        <div>
-          <span class="section-index">٠٢</span>
-          <h2 class="section-title" id="currentCategoryTitle">تيشيرتات</h2>
-        </div>
+    <section class="block reveal">
+      <header class="block-head">
+        <h2 class="block-title" id="currentCategoryTitle">تيشيرتات</h2>
         <span class="results-count" id="resultsCount">0 منتج</span>
       </header>
-      <div id="itemsContainer" class="products-grid"></div>
+      <div id="itemsContainer" class="drop-grid"></div>
+    </section>
+
+    <section class="manifesto reveal">
+      <p class="manifesto-line">قطعة واحدة تعيش سنين،<br>أحسن من عشرة يخلصوا في شهر.</p>
+      <p class="manifesto-sig">— قطان، القاهرة</p>
     </section>
   </div>
 
   <div id="newPage" class="page">
     <header class="page-head">
-      <span class="section-index">٠١</span>
+      <span class="page-kicker">DROP</span>
       <h1 class="page-title">وصل حديثاً</h1>
       <p class="page-subtitle">آخر اللي دخل المتجر، بمقاسات كاملة.</p>
     </header>
-    <div id="newItemsContainer" class="products-grid"></div>
+    <div id="newItemsContainer" class="drop-grid"></div>
   </div>
 
   <div id="offersPage" class="page">
     <header class="page-head">
-      <span class="section-index">٠٢</span>
+      <span class="page-kicker">BUNDLES</span>
       <h1 class="page-title">العروض</h1>
       <p class="page-subtitle">باقات بمقاسات مختارة، بسعر أقل من المجموع.</p>
     </header>
@@ -173,16 +179,16 @@
 
   <div id="favoritesPage" class="page">
     <header class="page-head">
-      <span class="section-index">٠٣</span>
+      <span class="page-kicker">SAVED</span>
       <h1 class="page-title">المفضلة</h1>
       <p class="page-subtitle">القطع اللي حفظتها لوقت تاني.</p>
     </header>
-    <div id="favoritesContainer" class="products-grid"></div>
+    <div id="favoritesContainer" class="drop-grid"></div>
   </div>
 
   <div id="ordersPage" class="page">
     <header class="page-head">
-      <span class="section-index">٠٤</span>
+      <span class="page-kicker">ORDERS</span>
       <h1 class="page-title">طلباتي</h1>
       <p class="page-subtitle">تابع حالة الطلبات اللي عملتها من الجهاز ده.</p>
     </header>
@@ -206,6 +212,7 @@
 </main>
 
 <footer id="mainFooter">
+  <div class="footer-mark" aria-hidden="true">قطان</div>
   <div class="footer-inner">
     <div class="footer-brand">
       <h3>قطان</h3>
@@ -225,7 +232,7 @@
 <div id="cartOverlay" class="cart-overlay"></div>
 <aside id="cartSidebar" class="cart-sidebar" aria-label="سلة الشراء">
   <div class="cart-header">
-    <h3><i class="fas fa-shopping-bag"></i> سلة الشراء</h3>
+    <h3>السلة</h3>
     <button class="close-cart" id="closeCartBtn" aria-label="إغلاق"><i class="fas fa-times"></i></button>
   </div>
   <div id="cartItemsList" class="cart-items">
@@ -233,7 +240,7 @@
   </div>
   <div class="cart-footer">
     <div class="total-price" id="cartTotal">الإجمالي: $0</div>
-    <button id="confirmOrderBtn" class="btn-checkout"><i class="fas fa-arrow-left"></i> إتمام الطلب</button>
+    <button id="confirmOrderBtn" class="btn-checkout">إتمام الطلب <i class="fas fa-arrow-left"></i></button>
     <button id="clearCartBtn" class="btn-clear"><i class="fas fa-trash-alt"></i> تفريغ السلة</button>
   </div>
 </aside>
@@ -273,7 +280,7 @@
 <div id="orderModal" class="modal">
   <div class="modal-content">
     <div class="modal-header">
-      <h3><i class="fas fa-clipboard-list"></i> بيانات الطلب</h3>
+      <h3>بيانات الطلب</h3>
       <span class="modal-close" id="closeOrderModalBtn">&times;</span>
     </div>
     <div class="modal-body">
@@ -331,8 +338,7 @@
 
 <script type="module" src="script.js"></script>
 <script>
-  // Safety net: if the app script never finishes loading (blocked CDN, network
-  // error, JS exception) the page must still be readable instead of staying blank.
+  // Safety net: if the app script never finishes loading the page must still be readable.
   setTimeout(function () {
     if (document.body && document.body.style.visibility === 'hidden') {
       document.body.style.visibility = 'visible';
@@ -340,6 +346,29 @@
       if (loader) loader.remove();
     }
   }, 6000);
+
+  // Scroll reveals (presentation only).
+  (function () {
+    try {
+      var els = document.querySelectorAll('.reveal');
+      if (!('IntersectionObserver' in window)) {
+        els.forEach(function (el) { el.classList.add('is-in'); });
+        return;
+      }
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+        });
+      }, { rootMargin: '0px 0px -12% 0px', threshold: 0.08 });
+      els.forEach(function (el) { io.observe(el); });
+      // cards rendered later by the app
+      new MutationObserver(function () {
+        document.querySelectorAll('.product-card').forEach(function (c) {
+          if (!c.dataset.seen) { c.dataset.seen = '1'; c.classList.add('pop'); }
+        });
+      }).observe(document.body, { childList: true, subtree: true });
+    } catch (err) {}
+  })();
 </script>
 </body>
 </html>
