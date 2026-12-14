@@ -1,345 +1,101 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ar" dir="rtl">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>قطان | هدوم رجالي</title>
-  <meta name="description" content="قطان — هدوم رجالي بقطن مصري ١٠٠٪. قصّات هادية وتفاصيل تفرق، وتوصيل لكل المحافظات.">
-  <meta name="theme-color" content="#f2efe7">
-  <meta property="og:title" content="قطان | هدوم رجالي">
-  <meta property="og:description" content="هدوم رجالي بقطن مصري ١٠٠٪. قصّات هادية وتفاصيل تفرق.">
-  <meta property="og:type" content="website">
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2314130f'/%3E%3Ctext x='32' y='45' font-family='serif' font-size='36' font-weight='700' text-anchor='middle' fill='%23a9834a'%3E%D9%82%3C/text%3E%3C/svg%3E">
-
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
-
-  <link rel="stylesheet" href="style.css">
-
-  <style>
-    html { background: #f2efe7; }
-    @keyframes spinLoader { to { transform: rotate(360deg); } }
-    #pageLoader { transition: opacity 0.4s ease; }
-    #pageLoader.is-hidden { opacity: 0; pointer-events: none; }
-  </style>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0a">
+<title>مَدّ — هدوم بتتحرك معاك</title>
+<meta name="description" content="قطع أساسية من قطن وكتان وصوف، مقاسات واسعة وألوان هادية. شحن لكل المحافظات والدفع عند الاستلام.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="preload" as="image" href="assets/hero.jpg">
+<link rel="stylesheet" href="style.css">
 </head>
-<body style="visibility: hidden;">
+<body data-page="home">
 
-<div id="pageLoader" style="position:fixed;inset:0;background:#f2efe7;z-index:99999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;">
-  <div style="width:44px;height:44px;border:2px solid #d9d2c3;border-top-color:#a9834a;border-radius:50%;animation:spinLoader 0.9s linear infinite;"></div>
-  <p style="font-family:'Amiri',serif;color:#14130f;font-weight:700;font-size:1.05rem;letter-spacing:0.02em;">قطان</p>
-</div>
-
-<header class="site-header" id="mainNavbar">
-  <div class="header-inner">
-    <button class="menu-toggle" id="menuToggle" aria-label="القائمة">
-      <i class="fas fa-bars"></i>
-    </button>
-
-    <div class="brand" id="logoLink">
-      <span class="brand-mark" id="storeName">قطان</span>
-      <span class="brand-sub">QATTAN</span>
-    </div>
-
-    <nav class="nav-links" aria-label="التنقل الرئيسي">
-      <button class="nav-btn active" data-page="home">المنتجات</button>
-      <button class="nav-btn" data-page="new">وصل حديثاً</button>
-      <button class="nav-btn" data-page="offers">العروض</button>
-      <button class="nav-btn" data-page="favorites">المفضلة</button>
-      <button class="nav-btn" data-page="orders">طلباتي</button>
-    </nav>
-
-    <div class="header-actions">
-      <button class="icon-btn" id="adminLoginBtn" type="button" aria-label="لوحة التحكم">
-        <i class="fas fa-sliders"></i>
-      </button>
-      <button class="icon-btn dark-mode-toggle" id="darkModeToggle" type="button" aria-label="الوضع الليلي">
-        <i class="fas fa-moon"></i>
-      </button>
-      <button class="icon-btn cart-icon" id="cartIcon" aria-label="السلة">
-        <i class="fas fa-shopping-bag"></i>
-        <span class="cart-count" id="cartCount">0</span>
-      </button>
-    </div>
-  </div>
-
-  <div class="ribbon" aria-hidden="true">
-    <div class="ribbon-track">
-      <span>قطن مصري ١٠٠٪</span><span class="dot">·</span>
-      <span>قصّات هادية</span><span class="dot">·</span>
-      <span>توصيل لكل المحافظات</span><span class="dot">·</span>
-      <span>استبدال خلال ١٤ يوم</span><span class="dot">·</span>
-      <span>الدفع عند الاستلام</span><span class="dot">·</span>
-      <span>قطن مصري ١٠٠٪</span><span class="dot">·</span>
-      <span>قصّات هادية</span><span class="dot">·</span>
-      <span>توصيل لكل المحافظات</span><span class="dot">·</span>
-      <span>استبدال خلال ١٤ يوم</span><span class="dot">·</span>
-      <span>الدفع عند الاستلام</span><span class="dot">·</span>
-    </div>
-  </div>
-</header>
-
-<main class="site-main">
-
-  <div id="homePage" class="page active-page">
-
-    <section class="hero">
-      <div class="hero-copy">
-        <p class="hero-eyebrow" id="heroEyebrow">المجموعة</p>
-        <h1 class="hero-title">هدوم بسيطة،<br>معمولة تعيش.</h1>
-        <p class="hero-subtitle">قطن مصري ١٠٠٪، قصّات هادية، وتفاصيل تفرق في اللبس اليومي. اختار مقاسك وإحنا نوصّلك لباب البيت.</p>
-        <div class="hero-actions">
-          <button class="btn-primary" id="heroShopBtn">اتفرج على المجموعة</button>
-          <button class="btn-outline" id="heroNewBtn">وصل حديثاً</button>
-        </div>
-        <dl class="hero-facts">
-          <div><dt>الخامة</dt><dd>قطن مصري</dd></div>
-          <div><dt>التوصيل</dt><dd>٢–٤ أيام</dd></div>
-          <div><dt>الدفع</dt><dd>عند الاستلام</dd></div>
-        </dl>
+<main>
+  <!-- ============================================================ الهيرو -->
+  <section class="hero" id="hero">
+    <div class="hero__type">
+      <div class="hero__meta"><span id="heroCity">القاهرة</span><i></i><span id="heroSeason">كولكشن ٢٦</span></div>
+      <h1 class="display" id="heroTitle"></h1>
+      <p class="hero__intro" id="heroIntro" data-reveal style="--d:620ms"></p>
+      <div class="hero__cta" data-reveal style="--d:760ms">
+        <a class="btn btn--fill" href="shop.html" data-magnetic data-cursor="ادخل">
+          <span>شوف المجموعة</span><span class="btn__arrow">←</span>
+        </a>
+        <div class="scroll-cue"><i></i><span>انزل</span></div>
       </div>
+    </div>
+    <div class="hero__media" data-reveal="clip">
+      <img id="heroImg" alt="معطف صوف كاميل من مَدّ" data-parallax="0.08" data-zoom>
+      <span class="hero__tag">معطف صوف — ٢٤٩٠ ج.م</span>
+    </div>
+  </section>
 
-      <figure class="hero-figure">
-        <img id="heroImage" src="https://i.yourimageshare.com/szoma6BRIm.jpg" alt="تيشيرت قطان قطن مصري" fetchpriority="high">
-        <figcaption>تيشيرت قطن — أسود</figcaption>
-      </figure>
-    </section>
+  <!-- ======================================================= الشريط -->
+  <div class="marq" data-marquee></div>
 
-    <section class="section">
-      <header class="section-head">
-        <div>
-          <span class="section-index">٠١</span>
-          <h2 class="section-title">وصل حديثاً</h2>
-        </div>
-        <a href="#" class="section-link" data-page="new">كل الجديد <i class="fas fa-arrow-left"></i></a>
-      </header>
-      <div id="newArrivalsContainer" class="featured-grid"></div>
-    </section>
-
-    <section class="filter-band">
-      <div class="filter-inner">
-        <div class="categories-row">
-          <button class="cat-pill active-cat" data-cat="tshirts">تيشيرتات</button>
-          <button class="cat-pill" data-cat="pants">بناطيل</button>
-          <button class="cat-pill" data-cat="shoes">أحذية</button>
-          <button class="cat-pill" data-cat="all">الكل</button>
-        </div>
-        <div class="filter-actions">
-          <div class="search-wrap">
-            <i class="fas fa-search"></i>
-            <input type="search" id="menuSearch" placeholder="ابحث في المتجر…" autocomplete="off">
-          </div>
-          <select id="sortSelect" class="sort-select" aria-label="الترتيب">
-            <option value="default">الترتيب الافتراضي</option>
-            <option value="price-low">الأرخص أولاً</option>
-            <option value="price-high">الأغلى أولاً</option>
-            <option value="rating">الأعلى تقييماً</option>
-          </select>
-        </div>
+  <!-- ====================================================== المانيفستو -->
+  <section class="manifesto">
+    <h2 data-reveal>
+      بنعمل قطع قليلة، بتفضل معاك سنين.
+      <em>الموضة بتخلص،</em>
+      اللي بيفضل هو القماش الحلو.
+    </h2>
+    <div class="manifesto__side">
+      <p data-reveal style="--d:120ms" id="aboutText"></p>
+      <div class="stats" data-reveal style="--d:220ms">
+        <div class="stat"><b>٠٦</b><span>قطع في المجموعة</span></div>
+        <div class="stat"><b>٤٨</b><span>ساعة شحن</span></div>
+        <div class="stat"><b>١٤</b><span>يوم استبدال</span></div>
+        <div class="stat"><b>١٠٠٪</b><span>مصنوع في مصر</span></div>
       </div>
-    </section>
-
-    <section class="section">
-      <header class="section-head">
-        <div>
-          <span class="section-index">٠٢</span>
-          <h2 class="section-title" id="currentCategoryTitle">تيشيرتات</h2>
-        </div>
-        <span class="results-count" id="resultsCount">0 منتج</span>
-      </header>
-      <div id="itemsContainer" class="products-grid"></div>
-    </section>
-  </div>
-
-  <div id="newPage" class="page">
-    <header class="page-head">
-      <span class="section-index">٠١</span>
-      <h1 class="page-title">وصل حديثاً</h1>
-      <p class="page-subtitle">آخر اللي دخل المتجر، بمقاسات كاملة.</p>
-    </header>
-    <div id="newItemsContainer" class="products-grid"></div>
-  </div>
-
-  <div id="offersPage" class="page">
-    <header class="page-head">
-      <span class="section-index">٠٢</span>
-      <h1 class="page-title">العروض</h1>
-      <p class="page-subtitle">باقات بمقاسات مختارة، بسعر أقل من المجموع.</p>
-    </header>
-    <div id="offersContainer" class="offers-grid"></div>
-  </div>
-
-  <div id="favoritesPage" class="page">
-    <header class="page-head">
-      <span class="section-index">٠٣</span>
-      <h1 class="page-title">المفضلة</h1>
-      <p class="page-subtitle">القطع اللي حفظتها لوقت تاني.</p>
-    </header>
-    <div id="favoritesContainer" class="products-grid"></div>
-  </div>
-
-  <div id="ordersPage" class="page">
-    <header class="page-head">
-      <span class="section-index">٠٤</span>
-      <h1 class="page-title">طلباتي</h1>
-      <p class="page-subtitle">تابع حالة الطلبات اللي عملتها من الجهاز ده.</p>
-    </header>
-    <div class="orders-actions">
-      <button id="refreshOrdersBtn" class="btn-outline"><i class="fas fa-sync-alt"></i> تحديث الحالة</button>
     </div>
-    <div id="completedOrdersList" class="orders-list"></div>
-  </div>
+  </section>
 
-  <div id="productDetailsPage" class="page">
-    <div class="breadcrumbs" id="breadcrumbs">
-      <a href="#" data-page="home">الرئيسية</a>
-      <i class="fas fa-angle-left"></i>
-      <span id="breadcrumbCategory">تيشيرتات</span>
-      <i class="fas fa-angle-left"></i>
-      <span id="breadcrumbProduct">المنتج</span>
+  <!-- ================================================ الفصول المثبتة -->
+  <section class="pin" id="chapters" data-pin></section>
+
+  <!-- ==================================================== اللوك بوك -->
+  <section class="look" id="look" data-look>
+    <div class="look__head">
+      <h2 data-reveal>لوك بوك</h2>
+      <div class="look__hint" data-reveal style="--d:120ms"><span>اسحب</span><i></i></div>
     </div>
-    <div id="productDetailsContent" class="product-details-container"></div>
-  </div>
+    <div class="look__viewport"><div class="look__track" id="lookTrack"></div></div>
+  </section>
 
+  <!-- ====================================================== المجموعة -->
+  <section class="shop">
+    <div class="shop__head">
+      <h2 data-reveal>المجموعة</h2>
+      <div class="chips" id="homeChips"></div>
+    </div>
+    <div class="grid" id="homeGrid"></div>
+    <div style="padding-block-start:34px" data-reveal>
+      <a class="btn" href="shop.html" data-magnetic><span>كل القطع</span><span class="btn__arrow">←</span></a>
+    </div>
+  </section>
+
+  <!-- ==================================================== تحريري -->
+  <section class="editorial">
+    <div class="editorial__media" data-reveal="clip">
+      <img src="assets/look2.jpg" alt="قميص كتان" data-parallax="0.1" data-zoom>
+    </div>
+    <div>
+      <blockquote data-reveal>
+        الهدوم الحلوة مش بتصرخ.
+        <span>بتفضل معاك.</span>
+      </blockquote>
+      <p class="editorial__foot" data-reveal style="--d:140ms" id="shipNote"></p>
+    </div>
+  </section>
+
+  <div class="marq marq--accent" data-marquee></div>
 </main>
 
-<footer id="mainFooter">
-  <div class="footer-inner">
-    <div class="footer-brand">
-      <h3>قطان</h3>
-      <p>هدوم رجالي بقطن مصري، قصّات هادية وتفاصيل تفرق.</p>
-    </div>
-    <div class="footer-info">
-      <p><i class="fas fa-map-marker-alt"></i> <span id="storeAddress">القاهرة</span></p>
-      <p><i class="fas fa-phone"></i> <span id="footerPhone">01225899225</span></p>
-      <p><i class="fas fa-clock"></i> <span id="workingHours">١٠ ص — ١٠ م</span></p>
-    </div>
-  </div>
-  <div class="footer-bottom">
-    <p id="footerText">© قطان · كل الحقوق محفوظة</p>
-  </div>
-</footer>
-
-<div id="cartOverlay" class="cart-overlay"></div>
-<aside id="cartSidebar" class="cart-sidebar" aria-label="سلة الشراء">
-  <div class="cart-header">
-    <h3><i class="fas fa-shopping-bag"></i> سلة الشراء</h3>
-    <button class="close-cart" id="closeCartBtn" aria-label="إغلاق"><i class="fas fa-times"></i></button>
-  </div>
-  <div id="cartItemsList" class="cart-items">
-    <div class="empty-state"><i class="fas fa-shopping-basket"></i><p>السلة فاضية</p></div>
-  </div>
-  <div class="cart-footer">
-    <div class="total-price" id="cartTotal">الإجمالي: $0</div>
-    <button id="confirmOrderBtn" class="btn-checkout"><i class="fas fa-arrow-left"></i> إتمام الطلب</button>
-    <button id="clearCartBtn" class="btn-clear"><i class="fas fa-trash-alt"></i> تفريغ السلة</button>
-  </div>
-</aside>
-
-<div id="quickViewModal" class="modal">
-  <div class="modal-content quick-view-content">
-    <div class="modal-header">
-      <h3>نظرة سريعة</h3>
-      <span class="modal-close" id="closeQuickViewBtn">&times;</span>
-    </div>
-    <div id="quickViewBody" class="quick-view-body"></div>
-  </div>
-</div>
-
-<div id="sizeGuideModal" class="modal">
-  <div class="modal-content" style="max-width:600px;">
-    <div class="modal-header">
-      <h3><i class="fas fa-ruler"></i> دليل المقاسات</h3>
-      <span class="modal-close" id="closeSizeGuideBtn">&times;</span>
-    </div>
-    <div class="modal-body">
-      <table class="size-table">
-        <thead><tr><th>المقاس</th><th>الصدر (سم)</th><th>الوسط (سم)</th><th>الطول (سم)</th></tr></thead>
-        <tbody>
-          <tr><td>XS</td><td>84</td><td>66</td><td>64</td></tr>
-          <tr><td>S</td><td>88</td><td>70</td><td>66</td></tr>
-          <tr><td>M</td><td>92</td><td>74</td><td>68</td></tr>
-          <tr><td>L</td><td>96</td><td>78</td><td>70</td></tr>
-          <tr><td>XL</td><td>100</td><td>82</td><td>72</td></tr>
-          <tr><td>XXL</td><td>104</td><td>86</td><td>74</td></tr>
-        </tbody>
-      </table>
-    </div>
-  </div>
-</div>
-
-<div id="orderModal" class="modal">
-  <div class="modal-content">
-    <div class="modal-header">
-      <h3><i class="fas fa-clipboard-list"></i> بيانات الطلب</h3>
-      <span class="modal-close" id="closeOrderModalBtn">&times;</span>
-    </div>
-    <div class="modal-body">
-      <div class="form-group"><label>الاسم بالكامل</label><input type="text" id="customerName" class="modal-input" placeholder="اكتب اسمك" required></div>
-      <div class="form-group">
-        <label>رقم الموبايل</label>
-        <div class="phone-input-wrap">
-          <span class="phone-prefix">+20</span>
-          <input type="tel" id="customerPhone" class="modal-input phone-input" placeholder="1X XXXX XXXX" inputmode="numeric" maxlength="13" required>
-        </div>
-        <div class="phone-hint" id="phoneHint"></div>
-      </div>
-      <div class="form-group"><label>المنطقة</label><select id="city" class="modal-input" required><option value="">اختار المنطقة</option></select></div>
-      <div class="form-group"><label>العنوان بالتفصيل</label><textarea id="customerAddress" class="modal-input" rows="2" placeholder="الشارع، رقم العمارة، الدور" required></textarea></div>
-      <div class="form-group"><label>طريقة الدفع</label><select id="paymentMethod" class="modal-input"><option value="Cash on Delivery">الدفع عند الاستلام</option><option value="E-Wallet">محفظة إلكترونية</option></select></div>
-      <div class="form-group"><label>ملاحظات (اختياري)</label><textarea id="customerNotes" class="modal-input" rows="2" placeholder="أي تفاصيل تحب تضيفها"></textarea></div>
-    </div>
-    <div class="modal-footer"><button id="sendWhatsAppBtn" class="btn-checkout"><i class="fab fa-whatsapp"></i> ابعت الطلب على واتساب</button></div>
-  </div>
-</div>
-
-<div id="customConfirmModal" class="custom-confirm">
-  <div class="custom-confirm-content">
-    <i class="fas fa-question-circle"></i>
-    <p id="confirmMessage">متأكد؟</p>
-    <div class="custom-confirm-buttons">
-      <button id="confirmYesBtn" class="confirm-yes">أيوه</button>
-      <button id="confirmNoBtn" class="confirm-no">لأ</button>
-    </div>
-  </div>
-</div>
-
-<a href="https://wa.me/201225899225" id="whatsappFab" class="whatsapp-fab" target="_blank" rel="noopener noreferrer" aria-label="تواصل على واتساب"><i class="fab fa-whatsapp"></i></a>
-<button class="scroll-top" id="scrollTopBtn" aria-label="لفوق"><i class="fas fa-chevron-up"></i></button>
-
-<div id="mobileDrawer" class="mobile-drawer" aria-hidden="true">
-  <div class="mobile-drawer-overlay" id="drawerOverlay"></div>
-  <div class="mobile-drawer-panel" id="drawerPanel">
-    <div class="drawer-header">
-      <div class="drawer-logo"><h2 id="drawerStoreName">قطان</h2></div>
-      <button class="drawer-close" id="drawerCloseBtn" aria-label="إغلاق"><i class="fas fa-times"></i></button>
-    </div>
-    <nav class="drawer-nav">
-      <button class="drawer-nav-btn active" data-drawer-page="home"><i class="fas fa-tshirt"></i><span>المنتجات</span></button>
-      <button class="drawer-nav-btn" data-drawer-page="new"><i class="fas fa-star"></i><span>وصل حديثاً</span></button>
-      <button class="drawer-nav-btn" data-drawer-page="offers"><i class="fas fa-tags"></i><span>العروض</span></button>
-      <button class="drawer-nav-btn" data-drawer-page="favorites"><i class="fas fa-heart"></i><span>المفضلة</span></button>
-      <button class="drawer-nav-btn" data-drawer-page="orders"><i class="fas fa-box"></i><span>طلباتي</span></button>
-    </nav>
-    <div class="drawer-footer">
-      <p><i class="fas fa-phone"></i> <span id="drawerPhone">01225899225</span></p>
-    </div>
-  </div>
-</div>
-
-<script type="module" src="script.js"></script>
-<script>
-  // Safety net: if the app script never finishes loading (blocked CDN, network
-  // error, JS exception) the page must still be readable instead of staying blank.
-  setTimeout(function () {
-    if (document.body && document.body.style.visibility === 'hidden') {
-      document.body.style.visibility = 'visible';
-      var loader = document.getElementById('pageLoader');
-      if (loader) loader.remove();
-    }
-  }, 6000);
-</script>
+<script src="config.js"></script>
+<script src="js/motion.js"></script>
+<script src="js/app.js"></script>
 </body>
 </html>
