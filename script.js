@@ -202,6 +202,18 @@ function skeletonCard() {
   `;
 }
 
+// Keep the hero on his own photography: the first new arrival, else the first product.
+function syncHeroImage() {
+  const heroImg = document.getElementById('heroImage');
+  if (!heroImg) return;
+  const pick = products.find(p => p.isNew && p.image) || products.find(p => p.image);
+  if (!pick || !pick.image) return;
+  heroImg.src = pick.image;
+  if (pick.name) heroImg.alt = pick.name;
+  const cap = heroImg.parentElement && heroImg.parentElement.querySelector('figcaption');
+  if (cap && pick.name) cap.textContent = pick.name;
+}
+
 function renderSkeletons() {
   ['newArrivalsContainer', 'itemsContainer'].forEach(id => {
     const el = document.getElementById(id);
@@ -430,13 +442,18 @@ async function loadAllReviews() {
 // Store Config
 // =====================================================
 function applyStoreConfig() {
-  document.title = storeConfig.name + ' | Premium Clothing';
+  document.title = storeConfig.name + ' | هدوم رجالي';
 
+  // The wordmark stays Arabic whatever the store config spells; the config name
+  // goes in the small latin sub-label beside it.
   const el = document.getElementById('storeName');
-  if (el) el.textContent = storeConfig.name;
+  if (el) el.textContent = 'قطان';
+
+  const sub = document.querySelector('.brand-sub');
+  if (sub) sub.textContent = String(storeConfig.name || 'QATTAN').toUpperCase();
 
   const drawerName = document.getElementById('drawerStoreName');
-  if (drawerName) drawerName.textContent = storeConfig.name;
+  if (drawerName) drawerName.textContent = 'قطان';
 
   const addr = document.getElementById('storeAddress');
   if (addr) {
@@ -469,19 +486,19 @@ function applyStoreConfig() {
 
   const footerText = document.getElementById('footerText');
   if (footerText) {
-    footerText.textContent = `© ${new Date().getFullYear()} ${storeConfig.name} | All rights reserved`;
+    footerText.textContent = `© ${new Date().getFullYear()} ${storeConfig.name} · كل الحقوق محفوظة`;
   }
 
   const eyebrow = document.getElementById('heroEyebrow');
   if (eyebrow) {
-    eyebrow.textContent = `Collection ${new Date().getFullYear()}`;
+    eyebrow.textContent = `المجموعة ${new Date().getFullYear()}`;
   }
 }
 
 // =====================================================
 // Product Rendering
 // =====================================================
-const categoryLabels = { tshirts: 'T-Shirts', pants: 'Pants', shoes: 'Shoes', all: 'All' };
+const categoryLabels = { tshirts: 'تيشيرتات', pants: 'بناطيل', shoes: 'أحذية', all: 'الكل' };
 
 function getFilteredProducts() {
   let list = [...products];
@@ -547,12 +564,12 @@ function renderProductCard(p) {
 
   let badge = '';
   if (!isAvail) {
-    badge = '<span class="product-badge unavailable">Out of Stock</span>';
+    badge = '<span class="product-badge unavailable">خلص</span>';
   } else if (hasOffer) {
     const disc = Math.round((1 - p.offerPrice / p.price) * 100);
     badge = `<span class="product-badge sale">-${disc}%</span>`;
   } else if (p.isNew) {
-    badge = '<span class="product-badge new">New</span>';
+    badge = '<span class="product-badge new">جديد</span>';
   }
 
   return `
@@ -563,7 +580,7 @@ function renderProductCard(p) {
           <i class="fas fa-heart"></i>
         </button>
         <img class="product-image" src="${escapeHtml(buildImageUrl(p.image, p.name))}" alt="${escapeHtml(p.name)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://placehold.co/400x533/f0ebe1/1a1a1a?text=Qattan';">
-        <button class="quick-view-btn" data-qv-id="${p.id}">Quick View</button>
+        <button class="quick-view-btn" data-qv-id="${p.id}">نظرة سريعة</button>
       </div>
       <div class="product-info">
         <p class="product-category-label">${categoryLabels[p.category] || ''}</p>
@@ -593,13 +610,13 @@ async function renderProducts() {
   if (titleEl) titleEl.textContent = categoryLabels[currentCategory] || 'Products';
 
   const countEl = document.getElementById('resultsCount');
-  if (countEl) countEl.textContent = `${filtered.length} product${filtered.length !== 1 ? 's' : ''}`;
+  if (countEl) countEl.textContent = `${filtered.length} منتج`;
 
   if (filtered.length === 0) {
     container.innerHTML = `
       <div class="empty-state">
         <i class="fas fa-search"></i>
-        <p>No products in this category</p>
+        <p>لا توجد منتجات في القسم ده</p>
       </div>
     `;
     return;
@@ -618,7 +635,7 @@ async function renderFeatured() {
   const featured = products.filter(p => p.isNew).slice(0, 4);
 
   if (featured.length === 0) {
-    container.innerHTML = '<div class="empty-state"><p>No featured products</p></div>';
+    container.innerHTML = '<div class="empty-state"><p>لا توجد منتجات مميزة</p></div>';
     return;
   }
 
@@ -635,7 +652,7 @@ async function renderNewArrivals() {
   const newOnes = products.filter(p => p.isNew);
 
   if (newOnes.length === 0) {
-    container.innerHTML = '<div class="empty-state"><p>No new products</p></div>';
+    container.innerHTML = '<div class="empty-state"><p>لا توجد منتجات جديدة</p></div>';
     return;
   }
 
@@ -648,7 +665,7 @@ function renderOffers() {
   if (!container) return;
 
   if (bundles.length === 0) {
-    container.innerHTML = '<div class="empty-state"><i class="fas fa-tags"></i><p>No offers available right now</p></div>';
+    container.innerHTML = '<div class="empty-state"><i class="fas fa-tags"></i><p>لا توجد عروض حالياً</p></div>';
     return;
   }
 
@@ -672,11 +689,11 @@ function renderOffers() {
 
     return `
       <div class="offer-card">
-        <span class="offer-tag">Save ${b.discountPercent}%</span>
+        <span class="offer-tag">خصم ${b.discountPercent}%</span>
         <h3 class="offer-title"${arabicAttrs(b.title)}>${escapeHtml(b.title)}</h3>
         <p class="offer-desc"${arabicAttrs(b.desc)}>${escapeHtml(b.desc)}</p>
-        <p class="offer-meta">Buy <strong>${b.requiredCount}</strong> items at a special price!</p>
-        <button class="offer-action" data-bundle-id="${b.id}">Discover Offer</button>
+        <p class="offer-meta">اختار <strong>${b.requiredCount}</strong> قطع بسعر خاص</p>
+        <button class="offer-action" data-bundle-id="${b.id}">اعرف العرض</button>
       </div>
     `;
   }).join('');
@@ -701,7 +718,7 @@ async function renderFavorites() {
     container.innerHTML = `
       <div class="empty-state">
         <i class="far fa-heart"></i>
-        <p>No favorite products yet</p>
+        <p>مفيش منتجات في المفضلة لسه</p>
       </div>
     `;
     return;
@@ -778,7 +795,7 @@ function openQuickView(id) {
       <h2>${escapeHtml(p.name)}</h2>
       <div class="product-details-rating">
         <div class="stars">${renderStars(p.avgRating || 0)}</div>
-        <span class="count">(${p.totalRatings || 0} reviews)</span>
+        <span class="count">(${p.totalRatings || 0} تقييم)</span>
       </div>
       <div class="product-details-price ${hasOffer ? 'sale-price' : ''}">
         ${formatPrice(finalPrice)}
@@ -861,7 +878,7 @@ async function renderProductDetails(id) {
             <div style="margin-top:12px; padding:12px; background:linear-gradient(135deg, var(--accent-soft), var(--bg-soft)); border-left:4px solid var(--accent); border-radius:10px;">
               <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
                 <i class="fas fa-store" style="color:var(--accent); font-size:0.85rem;"></i>
-                <strong style="font-size:0.85rem; color:var(--text-color);">Store reply:</strong>
+                <strong style="font-size:0.85rem; color:var(--text-color);">رد المتجر:</strong>
                 <span style="font-size:0.7rem; color:var(--text-soft); margin-left:auto;">${new Date(reply.date).toLocaleDateString('en-US')}</span>
               </div>
               <p style="font-size:0.9rem; margin:0; color:var(--text-color); line-height:1.6;">${escapeHtml(reply.text)}</p>
@@ -884,10 +901,10 @@ async function renderProductDetails(id) {
         `;
       }).join('');
     } else {
-      reviewsHtml = '<div class="no-reviews">No reviews yet. Be the first to review!</div>';
+      reviewsHtml = '<div class="no-reviews">مفيش تقييمات لسه — كن أول واحد يقيّم.</div>';
     }
   } catch(e) {
-    reviewsHtml = '<div class="no-reviews">Failed to load reviews</div>';
+    reviewsHtml = '<div class="no-reviews">تعذّر تحميل التقييمات</div>';
   }
 
   container.innerHTML = `
@@ -914,7 +931,7 @@ async function renderProductDetails(id) {
 
       <div class="product-details-rating">
         <div class="stars">${renderStars(dynamicAvgRating)}</div>
-        <span class="count">(${dynamicTotalRatings} reviews)</span>
+        <span class="count">(${dynamicTotalRatings} تقييم)</span>
       </div>
 
       <div class="product-details-price ${hasOffer ? 'sale-price' : ''}" id="mainPriceDisplay">
@@ -927,9 +944,9 @@ async function renderProductDetails(id) {
       ${p.sizes && p.sizes.length ? `
         <div class="option-section">
           <div class="option-header">
-            <span class="option-label">Size</span>
+            <span class="option-label">المقاس</span>
             <button class="size-guide-link" onclick="document.getElementById('sizeGuideModal').classList.add('show')">
-              <i class="fas fa-ruler"></i> Size Guide
+              <i class="fas fa-ruler"></i> دليل المقاسات
             </button>
           </div>
           <div class="size-selector">
@@ -941,7 +958,7 @@ async function renderProductDetails(id) {
                 <button class="size-pill ${i === 0 && !isOut ? 'selected' : ''} ${isOut ? 'out-of-stock' : ''}"
                         data-size="${escapeHtml(s)}" ${isOut ? 'disabled' : ''}>
                   ${escapeHtml(s)}
-                  ${isOut ? '<br><small style="font-size:0.65rem;">Sold out</small>' : ''}
+                  ${isOut ? '<br><small style="font-size:0.65rem;">خلص</small>' : ''}
                 </button>
               `;
             }).join('')}
@@ -949,7 +966,7 @@ async function renderProductDetails(id) {
         </div>
 
         <div class="option-section" id="colorSection">
-          <div class="option-header"><span class="option-label">Available Color</span></div>
+          <div class="option-header"><span class="option-label">الألوان المتاحة</span></div>
           <div class="color-selector" id="dynamicColors"></div>
         </div>
       ` : ''}
@@ -957,7 +974,7 @@ async function renderProductDetails(id) {
       <div class="product-actions">
         <button class="btn-add-cart" id="addToCartBtn" ${!isAvail ? 'disabled' : ''}>
           <i class="fas fa-shopping-bag"></i>
-          ${isAvail ? 'Add to Cart' : 'Out of Stock'}
+          ${isAvail ? 'أضف للسلة' : 'خلص من المخزن'}
         </button>
         <button class="btn-wishlist ${isFav ? 'active' : ''}" id="wishlistBtn" aria-label="Favorite">
           <i class="fas fa-heart"></i>
@@ -965,16 +982,16 @@ async function renderProductDetails(id) {
               </div>
 
       <div class="reviews-section">
-        <h3>Reviews</h3>
+        <h3>التقييمات</h3>
         <div class="reviews-list">${reviewsHtml}</div>
         <div class="add-review-form">
-          <h4>Add Your Review</h4>
+          <h4>أضف تقييمك</h4>
           <div class="rating-input" id="ratingInput">
             ${[1,2,3,4,5].map(s => `<i class="fas fa-star star" data-rating="${s}"></i>`).join('')}
           </div>
-          <input type="text" id="reviewName" class="review-name-input" placeholder="Your name">
-          <textarea id="reviewComment" class="review-comment-input" placeholder="Your opinion (optional)"></textarea>
-          <button class="btn-submit-review" id="submitReviewBtn">Submit Review</button>
+          <input type="text" id="reviewName" class="review-name-input" placeholder="اسمك">
+          <textarea id="reviewComment" class="review-comment-input" placeholder="رأيك (اختياري)"></textarea>
+          <button class="btn-submit-review" id="submitReviewBtn">أرسل التقييم</button>
         </div>
       </div>
     </div>
@@ -1027,7 +1044,7 @@ async function renderProductDetails(id) {
           });
         });
       } else {
-        dynamicColors.innerHTML = '<p style="font-size:0.85rem;color:var(--danger);">No colors available for this size</p>';
+        dynamicColors.innerHTML = '<p style="font-size:0.85rem;color:var(--danger);">مفيش ألوان متاحة للمقاس ده</p>';
         selColorName = null;
       }
     }
@@ -1204,7 +1221,7 @@ function addToCart(product, qty = 1, size = null, color = null, customPrice = nu
   saveCart();
   renderCart();
   updateCartCount();
-  showToast('Added to cart');
+  showToast('تمت الإضافة للسلة');
   playSound();
 }
 
@@ -1258,8 +1275,8 @@ function renderCart() {
   if (!container) return;
 
   if (cart.length === 0) {
-    container.innerHTML = '<div class="empty-state"><i class="fas fa-shopping-basket"></i><p>Your cart is empty</p></div>';
-    if (totalEl) totalEl.textContent = 'Total: $0';
+    container.innerHTML = '<div class="empty-state"><i class="fas fa-shopping-basket"></i><p>السلة فاضية</p></div>';
+    if (totalEl) totalEl.textContent = 'الإجمالي: $0';
     return;
   }
 
@@ -1290,8 +1307,8 @@ function renderCart() {
                 <div style="flex:1;">
                   <div style="font-size:0.88rem; font-weight:700; color:var(--text-color); margin-bottom:2px;">${escapeHtml(subItem.productName)}</div>
                   <div style="font-size:0.72rem; color:var(--text-soft);">
-                    ${subItem.size ? `Size: ${escapeHtml(subItem.size)}` : ''}
-                    ${subItem.color ? ` • Color: ${escapeHtml(subItem.color)}` : ''}
+                    ${subItem.size ? `المقاس: ${escapeHtml(subItem.size)}` : ''}
+                    ${subItem.color ? ` • اللون: ${escapeHtml(colorLabel(subItem.color))}` : ''}
                   </div>
                 </div>
                 <div style="font-size:0.85rem; font-weight:700; color:var(--text-color);">${formatPrice(subItem.price)}</div>
@@ -1314,9 +1331,9 @@ function renderCart() {
           <div class="cart-item-title">${escapeHtml(item.name)}</div>
           ${item.size || item.color ? `
             <div class="cart-item-variant">
-              ${item.size ? `Size: ${escapeHtml(item.size)}` : ''}
+              ${item.size ? `المقاس: ${escapeHtml(item.size)}` : ''}
               ${item.size && item.color ? ' • ' : ''}
-              ${item.color ? `Color: ${escapeHtml(item.color)}` : ''}
+              ${item.color ? `اللون: ${escapeHtml(colorLabel(item.color))}` : ''}
             </div>
           ` : ''}
           <div class="cart-item-bottom">
@@ -1336,7 +1353,7 @@ function renderCart() {
   }).join('');
 
   const total = calcCartTotal();
-  if (totalEl) totalEl.textContent = `Total: ${formatPrice(total)}`;
+  if (totalEl) totalEl.textContent = `الإجمالي: ${formatPrice(total)}`;
 
   container.querySelectorAll('[data-plus]').forEach(b => b.addEventListener('click', () => updateQty(b.dataset.plus, 1)));
   container.querySelectorAll('[data-minus]').forEach(b => b.addEventListener('click', () => updateQty(b.dataset.minus, -1)));
@@ -1347,9 +1364,9 @@ function renderCart() {
 // =====================================================
 function validatePhone(phone) {
   if (!phone) return { valid: false };
-  if (phone.length !== 10) return { valid: false, reason: 'Phone must be 10 digits' };
+  if (phone.length !== 10) return { valid: false, reason: 'رقم الموبايل لازم يكون ١٠ أرقام' };
   const networks = { '010': 'Vodafone', '011': 'Etisalat', '012': 'Orange', '015': 'WE' };
-  if (!networks[phone.substring(0, 3)]) return { valid: false, reason: 'Invalid network code' };
+  if (!networks[phone.substring(0, 3)]) return { valid: false, reason: 'كود الشبكة غير صحيح' };
   return { valid: true, network: networks[phone.substring(0, 3)], full: '+20' + phone.substring(1) };
 }
 
@@ -1362,7 +1379,7 @@ async function sendOrder() {
   const notes = document.getElementById('customerNotes')?.value.trim() || '';
 
   if (!name || !phone || !city || !address) {
-    showToast('Please fill in all fields');
+    showToast('اكمل كل البيانات');
     return;
   }
 
@@ -1443,7 +1460,7 @@ async function sendOrder() {
 
   if (!firestoreId) {
     if (waWin) waWin.close();
-    showToast('Failed to send order — please try again');
+    showToast('تعذّر إرسال الطلب — جرّب تاني');
     return;
   }
 
@@ -1498,7 +1515,7 @@ async function sendOrder() {
   renderCart();
   updateCartCount();
   closeModal('orderModal');
-  showToast('Order sent successfully');
+  showToast('تم إرسال الطلب');
   playSound();
 
   saveLocalOrder(orderData, summary, total);
@@ -1516,18 +1533,18 @@ async function sendOrder() {
 // =====================================================
 function getStatusInfo(s) {
   return {
-    'new': { label: 'New', class: 'status-new' },
-    'processing': { label: 'Processing', class: 'status-processing' },
-    'completed': { label: 'Completed', class: 'status-completed' },
-    'cancelled': { label: 'Cancelled', class: 'status-cancelled' }
-  }[s] || { label: 'New', class: 'status-new' };
+    'new': { label: 'جديد', class: 'status-new' },
+    'processing': { label: 'قيد التنفيذ', class: 'status-processing' },
+    'completed': { label: 'تم التسليم', class: 'status-completed' },
+    'cancelled': { label: 'ملغي', class: 'status-cancelled' }
+  }[s] || { label: 'جديد', class: 'status-new' };
 }
 
 async function renderCustomerOrders() {
   const container = document.getElementById('completedOrdersList');
   if (!container) return;
 
-  container.innerHTML = '<div class="empty-state"><i class="fas fa-spinner fa-spin"></i><p>Loading...</p></div>';
+  container.innerHTML = '<div class="empty-state"><i class="fas fa-spinner fa-spin"></i><p>جاري التحميل...</p></div>';
 
   const remote = await loadOrdersFromFirebase('all', true);
   // Firestore only lets the admin read the orders collection, so fall back to the
@@ -1538,8 +1555,8 @@ async function renderCustomerOrders() {
     container.innerHTML = `
       <div class="empty-state">
         <i class="fas fa-box-open"></i>
-        <p>No orders yet</p>
-        <p class="empty-state-hint">Orders you place on this device show up here.</p>
+        <p>مفيش طلبات لسه</p>
+        <p class="empty-state-hint">الطلبات اللي تعملها من الجهاز ده هتظهر هنا.</p>
       </div>
     `;
     return;
@@ -1562,7 +1579,7 @@ async function renderCustomerOrders() {
         </div>
         <div class="order-items">${escapeHtml(order.summary || '')}</div>
         <div class="order-total-row">
-          <span>Total</span>
+          <span>الإجمالي</span>
           <span>${formatPrice(order.total)}</span>
         </div>
       </div>
@@ -1647,12 +1664,15 @@ function setupPhoneInput() {
 // =====================================================
 // Areas
 // =====================================================
+const COLOR_AR = { Black:'أسود', White:'أبيض', Green:'أخضر', Navy:'كحلي', Beige:'بيج', Gray:'رمادي', Grey:'رمادي', Brown:'بني', Red:'أحمر', Blue:'أزرق', Yellow:'أصفر', Orange:'برتقالي', Purple:'بنفسجي', Pink:'وردي' };
+const colorLabel = (n) => COLOR_AR[n] || n;
+
 const areas = ["Nasr City", "Maadi", "Dokki", "Mohandessin", "Zamalek", "Heliopolis", "Shubra", "Helwan", "Moqattam", "Fifth Settlement", "Sheikh Zayed", "6th of October", "Obour", "Ain Shams", "Matariya"];
 
 function populateAreas() {
   const select = document.getElementById('city');
   if (!select) return;
-  select.innerHTML = '<option value="">Select area</option>';
+  select.innerHTML = '<option value="">اختار المنطقة</option>';
   areas.forEach(a => {
     const o = document.createElement('option');
     o.value = a;
@@ -1771,7 +1791,7 @@ function showBundleDetails(bundleId) {
                 </div>
 
                 <div style="margin-bottom:10px;">
-                  <label style="font-weight:700; font-size:0.9rem; display:block; margin-bottom:8px;">Select size:</label>
+                  <label style="font-weight:700; font-size:0.9rem; display:block; margin-bottom:8px;">اختار المقاس:</label>
                   <div class="bundle-size-selector" style="display:flex; gap:8px; flex-wrap:wrap;">
                     ${sizesList.map(s => {
                       const sizeData = item.availableSizes[s];
@@ -1791,7 +1811,7 @@ function showBundleDetails(bundleId) {
                 </div>
 
                 <div class="bundle-color-selector-wrap" style="display:none; margin-bottom:10px;">
-                  <label style="font-weight:700; font-size:0.9rem; display:block; margin-bottom:8px;">Select color:</label>
+                  <label style="font-weight:700; font-size:0.9rem; display:block; margin-bottom:8px;">اختار اللون:</label>
                   <div class="bundle-color-selector" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
                 </div>
               </div>
@@ -1801,15 +1821,15 @@ function showBundleDetails(bundleId) {
 
         <div style="background:var(--bg-body); padding:15px; border-radius:10px; margin-top:20px;">
           <div style="display:flex; justify-content:space-between; margin-bottom:8px;">
-            <span>Original price:</span>
+            <span>السعر قبل الخصم:</span>
             <strong id="bundleOriginalPrice">$0</strong>
           </div>
           <div style="display:flex; justify-content:space-between; margin-bottom:8px; color:var(--danger);">
-            <span>Discount (${bundle.discountPercent}%):</span>
+            <span>الخصم (${bundle.discountPercent}%):</span>
             <strong id="bundleDiscountAmount">-$0</strong>
           </div>
           <div style="display:flex; justify-content:space-between; font-size:1.2rem; padding-top:10px; border-top:1px solid var(--border-color);">
-            <span>Final price:</span>
+            <span>السعر النهائي:</span>
             <strong id="bundleFinalPrice" style="color:var(--success);">$0</strong>
           </div>
         </div>
@@ -1853,12 +1873,12 @@ function showBundleDetails(bundleId) {
 
     if (selectedItems.length > 0) {
       selectedItemsWrap.innerHTML = `
-        <label style="font-weight:700; font-size:0.9rem; display:block; margin-bottom:8px; color:var(--accent);">Items you selected:</label>
+        <label style="font-weight:700; font-size:0.9rem; display:block; margin-bottom:8px; color:var(--accent);">القطع اللي اختارتها:</label>
         ${selectedItems.map((item, i) => `
           <div style="display:flex; justify-content:space-between; align-items:center; background:var(--card-bg); border:1px solid var(--border-color); padding:8px 12px; border-radius:8px; margin-bottom:6px;">
             <div style="font-size:0.85rem;">
               <strong>${escapeHtml(item.productName)}</strong>
-              <span style="color:var(--text-soft);"> - Size: ${escapeHtml(item.size)} ${item.color ? '• Color: ' + escapeHtml(item.color) : ''}</span>
+              <span style="color:var(--text-soft);"> — المقاس: ${escapeHtml(item.size)} ${item.color ? '• اللون: ' + escapeHtml(item.color) : ''}</span>
             </div>
             <div style="display:flex; align-items:center; gap:10px;">
               <strong style="font-size:0.85rem;">${formatPrice(item.price)}</strong>
@@ -2021,26 +2041,26 @@ function showAdminLoginModal() {
   modal.innerHTML = `
     <div class="modal-content" style="max-width:400px;">
       <div class="modal-header">
-        <h3><i class="fas fa-lock"></i> Admin Login</h3>
+        <h3><i class="fas fa-lock"></i> دخول لوحة التحكم</h3>
         <span class="modal-close" id="closeAdminLogin">&times;</span>
       </div>
       <div class="modal-body">
         <div class="form-group">
-          <label>Email</label>
+          <label>الإيميل</label>
           <input type="email" id="adminEmail" class="modal-input" value="${escapeHtml(savedEmail)}" placeholder="email@gmail.com">
         </div>
         <div class="form-group">
-          <label>Password</label>
-          <input type="password" id="adminPassword" class="modal-input" placeholder="Password">
+          <label>الباسورد</label>
+          <input type="password" id="adminPassword" class="modal-input" placeholder="الباسورد">
         </div>
         <div class="form-group" style="display:flex;align-items:center;gap:8px;margin-top:10px;">
           <input type="checkbox" id="rememberMe" style="width:18px;height:18px;cursor:pointer;accent-color:var(--accent);" ${savedEmail ? 'checked' : ''}>
-          <label for="rememberMe" style="margin:0;cursor:pointer;font-size:0.9rem;">Remember me</label>
+          <label for="rememberMe" style="margin:0;cursor:pointer;font-size:0.9rem;">افتكرني</label>
         </div>
         <div id="adminLoginError" style="color:#e74c3c;font-size:0.85rem;margin-top:8px;display:none;"></div>
       </div>
       <div class="modal-footer">
-        <button id="submitAdminLogin" class="btn-primary" style="width:100%;">Login</button>
+        <button id="submitAdminLogin" class="btn-primary" style="width:100%;">دخول</button>
       </div>
     </div>
   `;
@@ -2116,36 +2136,36 @@ function showAdminDashboard() {
   overlay.innerHTML = `
     <div class="admin-dashboard">
       <div class="admin-top">
-        <h2><i class="fas fa-store" style="color:var(--accent);margin-right:10px;"></i> ${escapeHtml(storeConfig.name)} Dashboard</h2>
-        <button id="closeAdminDash" class="admin-close-btn"><i class="fas fa-sign-out-alt"></i> Logout</button>
+        <h2><i class="fas fa-store" style="color:var(--accent);margin-right:10px;"></i> لوحة تحكم قطان</h2>
+        <button id="closeAdminDash" class="admin-close-btn"><i class="fas fa-sign-out-alt"></i> خروج</button>
       </div>
 
       <div class="admin-tabs">
-        <button class="admin-tab-btn active" data-tab="store"><i class="fas fa-cog"></i> Store Settings</button>
-        <button class="admin-tab-btn" data-tab="products"><i class="fas fa-tshirt"></i> Products</button>
-        <button class="admin-tab-btn" data-tab="offers"><i class="fas fa-gift"></i> Offers</button>
-        <button class="admin-tab-btn" data-tab="orders"><i class="fas fa-shopping-bag"></i> Orders</button>
-        <button class="admin-tab-btn" data-tab="reviews"><i class="fas fa-comments"></i> Reviews</button>
+        <button class="admin-tab-btn active" data-tab="store"><i class="fas fa-cog"></i> إعدادات المتجر</button>
+        <button class="admin-tab-btn" data-tab="products"><i class="fas fa-tshirt"></i> المنتجات</button>
+        <button class="admin-tab-btn" data-tab="offers"><i class="fas fa-gift"></i> العروض</button>
+        <button class="admin-tab-btn" data-tab="orders"><i class="fas fa-shopping-bag"></i> الطلبات</button>
+        <button class="admin-tab-btn" data-tab="reviews"><i class="fas fa-comments"></i> التقييمات</button>
       </div>
 
       <!-- Store tab -->
       <div id="tab-store" class="admin-tab-content active-tab">
         <div class="admin-section">
-          <h3><i class="fas fa-store"></i> Store Information</h3>
-          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">Store name</label>
+          <h3><i class="fas fa-store"></i> بيانات المتجر</h3>
+          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">اسم المتجر</label>
           <input type="text" id="editName" class="admin-input" value="${escapeHtml(storeConfig.name)}">
 
-          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">WhatsApp number</label>
+          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">رقم واتساب</label>
           <input type="text" id="editPhone" class="admin-input" value="${escapeHtml(storeConfig.phone)}" placeholder="2010...">
 
-          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">Address</label>
+          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">العنوان</label>
           <input type="text" id="editAddress" class="admin-input" value="${escapeHtml(storeConfig.address)}">
 
-          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">Working hours</label>
+          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">مواعيد العمل</label>
           <input type="text" id="editHours" class="admin-input" value="${escapeHtml(storeConfig.workingHours)}">
 
           <button id="saveStoreBtn" class="admin-btn" style="width:100%;justify-content:center;margin-top:10px;">
-            <i class="fas fa-save"></i> Save Settings
+            <i class="fas fa-save"></i> حفظ الإعدادات
           </button>
         </div>
       </div>
@@ -2153,38 +2173,38 @@ function showAdminDashboard() {
       <!-- Products tab -->
       <div id="tab-products" class="admin-tab-content">
         <div class="admin-section">
-          <h3><i class="fas fa-plus-circle"></i> Add New Product</h3>
+          <h3><i class="fas fa-plus-circle"></i> إضافة منتج جديد</h3>
           <div class="admin-grid-2">
             <div>
-              <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">Product name</label>
-              <input type="text" id="newName" class="admin-input" placeholder="Example: Cotton T-Shirt">
+              <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">اسم المنتج</label>
+              <input type="text" id="newName" class="admin-input" placeholder="مثال: تيشيرت قطن">
             </div>
             <div>
-              <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">Category</label>
+              <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">القسم</label>
               <select id="newCategory" class="admin-input">
-                <option value="tshirts">T-Shirts</option>
-                <option value="pants">Pants</option>
-                <option value="shoes">Shoes</option>
+                <option value="tshirts">تيشيرتات</option>
+                <option value="pants">بناطيل</option>
+                <option value="shoes">أحذية</option>
               </select>
             </div>
           </div>
 
-          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">Description</label>
-          <textarea id="newDesc" class="admin-input" rows="3" placeholder="Product description..."></textarea>
+          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">الوصف</label>
+          <textarea id="newDesc" class="admin-input" rows="3" placeholder="وصف المنتج..."></textarea>
 
           <div style="margin-top: 15px; margin-bottom: 15px; display: flex; align-items: center; gap: 8px;">
             <input type="checkbox" id="newIsNew" style="width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer;" checked>
-            <label for="newIsNew" style="font-weight: 700; font-size: 0.95rem; cursor: pointer;">Is this product "New Arrival"?</label>
+            <label for="newIsNew" style="font-weight: 700; font-size: 0.95rem; cursor: pointer;">منتج جديد؟</label>
           </div>
 
           <div style="margin-top:20px; margin-bottom:20px; padding:15px; background:var(--bg-body); border-radius:12px; border:1px solid var(--border-color);">
             <label style="font-weight:700;font-size:0.9rem; margin-bottom:10px; display:block;">
-              <i class="fas fa-link"></i> Product image URLs (you can add multiple):
+              <i class="fas fa-link"></i> روابط صور المنتج (تقدر تضيف أكتر من صورة):
             </label>
 
             <div style="display:flex; gap:10px; margin-bottom:10px;">
-              <input type="text" id="newImgUrlInput" class="admin-input" placeholder="Paste image URL here..." style="margin-bottom:0;">
-              <button type="button" id="addImgUrlBtn" class="admin-btn" style="padding:0 15px; white-space:nowrap;">Add</button>
+              <input type="text" id="newImgUrlInput" class="admin-input" placeholder="الصق رابط الصورة هنا..." style="margin-bottom:0;">
+              <button type="button" id="addImgUrlBtn" class="admin-btn" style="padding:0 15px; white-space:nowrap;">إضافة</button>
             </div>
 
             <div id="galleryPreview" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;"></div>
@@ -2193,12 +2213,12 @@ function showAdminDashboard() {
           <div id="newSizesContainer" style="margin-top:20px; padding:15px; background:var(--bg-body); border-radius:12px; border:1px solid var(--border-color);"></div>
 
           <button id="addProductBtn" class="admin-btn" style="width:100%;justify-content:center; margin-top:20px; padding:15px;">
-            <i class="fas fa-plus"></i> Add Product
+            <i class="fas fa-plus"></i> إضافة المنتج
           </button>
         </div>
 
         <div class="admin-section">
-          <h3><i class="fas fa-list"></i> Current Products</h3>
+          <h3><i class="fas fa-list"></i> المنتجات الحالية</h3>
           <div id="productsListAdmin"></div>
         </div>
       </div>
@@ -2206,46 +2226,46 @@ function showAdminDashboard() {
       <!-- Offers tab -->
       <div id="tab-offers" class="admin-tab-content">
         <div class="admin-section">
-          <h3><i class="fas fa-gift"></i> Create Offer (Quantity Bundle)</h3>
-          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">Offer title</label>
-          <input type="text" id="bundleTitle" class="admin-input" placeholder="Example: Summer Offer">
+          <h3><i class="fas fa-gift"></i> إنشاء عرض (باقة كمية)</h3>
+          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">اسم العرض</label>
+          <input type="text" id="bundleTitle" class="admin-input" placeholder="مثال: عرض الصيف">
 
-          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">Description</label>
-          <textarea id="bundleDesc" class="admin-input" rows="2" placeholder="Example: Pick any 2 T-shirts and get 20% off"></textarea>
+          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">الوصف</label>
+          <textarea id="bundleDesc" class="admin-input" rows="2" placeholder="مثال: اختار أي 2 تيشيرت وخد خصم 20%"></textarea>
 
           <div class="admin-grid-2">
             <div>
-              <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">Discount (%)</label>
+              <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">الخصم (%)</label>
               <input type="number" id="bundleDiscount" class="admin-input" placeholder="20" min="1" max="99">
             </div>
             <div>
-              <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">Items required</label>
+              <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">عدد القطع</label>
               <input type="number" id="bundleRequiredCount" class="admin-input" placeholder="2" min="1">
             </div>
           </div>
 
-          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block; margin-top:10px;">Products allowed in this offer</label>
+          <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block; margin-top:10px;">المنتجات المسموحة في العرض</label>
           <div style="background:var(--bg-soft); padding:12px; border-radius:10px; margin-bottom:15px;">
             <select id="bundleProductSelector" class="admin-input" style="margin-bottom:10px;">
-              <option value="">-- Select product --</option>
+              <option value="">-- اختار منتج --</option>
             </select>
 
             <div id="bundleSizesSelector" style="margin-bottom:10px;"></div>
 
             <button id="bundleAddProductBtn" class="admin-btn" style="width:100%; justify-content:center;">
-              <i class="fas fa-plus"></i> Add product to offer
+              <i class="fas fa-plus"></i> ضيف المنتج للعرض
             </button>
           </div>
 
           <div id="bundleProductsList" style="margin-bottom:15px;"></div>
 
           <button id="createBundleBtn" class="admin-btn" style="width:100%; justify-content:center; padding:14px; background:var(--accent); color:#1a1a1a;">
-            <i class="fas fa-save"></i> Save Offer
+            <i class="fas fa-save"></i> حفظ العرض
           </button>
         </div>
 
         <div class="admin-section">
-          <h3><i class="fas fa-list"></i> Current Offers</h3>
+          <h3><i class="fas fa-list"></i> العروض الحالية</h3>
           <div id="bundlesListAdmin"></div>
         </div>
       </div>
@@ -2253,12 +2273,12 @@ function showAdminDashboard() {
       <!-- Orders tab -->
       <div id="tab-orders" class="admin-tab-content">
         <div class="admin-section">
-          <h3><i class="fas fa-shopping-bag"></i> Incoming Orders</h3>
+          <h3><i class="fas fa-shopping-bag"></i> الطلبات الجديدة</h3>
           <div class="orders-filter-bar">
-            <button class="orders-filter-btn active" data-filter="all">All Orders</button>
-            <button class="orders-filter-btn" data-filter="today">Today</button>
-            <button class="orders-filter-btn" data-filter="week">Last 7 days</button>
-            <button class="orders-filter-btn" data-filter="month">Last 30 days</button>
+            <button class="orders-filter-btn active" data-filter="all">كل الطلبات</button>
+            <button class="orders-filter-btn" data-filter="today">النهاردة</button>
+            <button class="orders-filter-btn" data-filter="week">آخر 7 أيام</button>
+            <button class="orders-filter-btn" data-filter="month">آخر 30 يوم</button>
           </div>
           <div id="ordersListAdmin"></div>
         </div>
@@ -2267,7 +2287,7 @@ function showAdminDashboard() {
       <!-- Reviews tab -->
       <div id="tab-reviews" class="admin-tab-content">
         <div class="admin-section">
-          <h3><i class="fas fa-comments"></i> Customer Reviews</h3>
+          <h3><i class="fas fa-comments"></i> تقييمات العملاء</h3>
           <div id="reviewsListAdmin"></div>
         </div>
       </div>
@@ -2305,14 +2325,14 @@ function showAdminDashboard() {
 
     const btn = overlay.querySelector('#saveStoreBtn');
     btn.disabled = true;
-    btn.innerHTML = 'Saving...';
+    btn.innerHTML = 'جاري الحفظ...';
     const saved = await saveStoreData();
     btn.disabled = false;
-    btn.innerHTML = '<i class="fas fa-save"></i> Save Settings';
+    btn.innerHTML = '<i class="fas fa-save"></i> حفظ الإعدادات';
 
     if (saved) {
       applyStoreConfig();
-      showToast('✅ Settings saved');
+      showToast('✅ تم حفظ الإعدادات');
     }
   };
 
@@ -2356,25 +2376,25 @@ function showAdminDashboard() {
     else if (cat === 'pants') sizesList = ['28', '30', '32', '34', '36', '38', '40', '42'];
     else if (cat === 'shoes') sizesList = ['38', '39', '40', '41', '42', '43', '44', '45'];
 
-    let html = `<label style="font-weight:700;font-size:1rem;margin-bottom:10px;display:block;color:var(--accent);"><i class="fas fa-tags"></i> Manage sizes, colors & prices:</label>`;
+    let html = `<label style="font-weight:700;font-size:1rem;margin-bottom:10px;display:block;color:var(--accent);"><i class="fas fa-tags"></i> المقاسات والألوان والأسعار:</label>`;
 
     sizesList.forEach(size => {
       html += `
         <div style="background:var(--card-bg); border:1px solid var(--border-color); border-radius:10px; padding:10px; margin-bottom:10px;">
           <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px dashed var(--border-color); padding-bottom:8px; margin-bottom:8px;">
-            <strong style="font-size:1rem;">Size: ${size}</strong>
+            <strong style="font-size:1rem;">المقاس: ${size}</strong>
             <div style="display:flex; gap:10px; align-items:center;">
-               <label style="font-size:0.85rem; font-weight:700;">Price:</label>
-               <input type="number" id="size_price_${size}" value="0" placeholder="Size price" style="width:80px; padding:4px; border-radius:4px; border:1px solid var(--border-color); font-size:0.85rem;">
+               <label style="font-size:0.85rem; font-weight:700;">السعر:</label>
+               <input type="number" id="size_price_${size}" value="0" placeholder="سعر المقاس" style="width:80px; padding:4px; border-radius:4px; border:1px solid var(--border-color); font-size:0.85rem;">
             </div>
           </div>
           <div style="display:flex; flex-wrap:wrap; gap:10px;">
             <div style="display:flex; align-items:center; gap:5px;">
               <input type="checkbox" id="size_chk_${size}" value="${size}" checked style="width:16px;height:16px;accent-color:var(--accent);">
-              <span style="font-size:0.85rem;">Available</span>
+              <span style="font-size:0.85rem;">متاح</span>
             </div>
             <div style="display:flex; align-items:center; gap:5px;">
-              <label style="font-size:0.85rem;">Qty:</label>
+              <label style="font-size:0.85rem;">الكمية:</label>
               <input type="number" id="size_qty_${size}" value="10" min="0" style="width:50px; padding:4px; border-radius:4px; border:1px solid var(--border-color);">
             </div>
 
@@ -2468,10 +2488,10 @@ function showAdminDashboard() {
 
     const btn = overlay.querySelector('#addProductBtn');
     btn.disabled = true;
-    btn.innerHTML = 'Saving...';
+    btn.innerHTML = 'جاري الحفظ...';
     const saved = await saveStoreData();
     btn.disabled = false;
-    btn.innerHTML = '<i class="fas fa-plus"></i> Add Product';
+    btn.innerHTML = '<i class="fas fa-plus"></i> إضافة المنتج';
 
     if (!saved) {
       showToast('❌ Failed to save product');
@@ -2494,7 +2514,7 @@ function showAdminDashboard() {
   function populateBundleProductSelector() {
     const sel = overlay.querySelector('#bundleProductSelector');
     if (!sel) return;
-    sel.innerHTML = '<option value="">-- Select product --</option>' +
+    sel.innerHTML = '<option value="">-- اختار منتج --</option>' +
       products.filter(p => p.isAvailable !== false).map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
 
     sel.onchange = () => {
@@ -2507,12 +2527,12 @@ function showAdminDashboard() {
 
       const prod = products.find(p => p.id === pid);
       if (!prod || !prod.sizeMatrix) {
-        sizesSel.innerHTML = '<p style="font-size:0.85rem; color:var(--text-soft);">This product has no defined sizes.</p>';
+        sizesSel.innerHTML = '<p style="font-size:0.85rem; color:var(--text-soft);">المنتج ده ملهوش مقاسات متعرّفة.</p>';
         return;
       }
 
       sizesSel.innerHTML = `
-        <label style="font-weight:600; font-size:0.85rem; display:block; margin-bottom:6px;">Select available sizes for this offer:</label>
+        <label style="font-weight:600; font-size:0.85rem; display:block; margin-bottom:6px;">اختار المقاسات المتاحة للعرض:</label>
         <div style="display:flex; flex-wrap:wrap; gap:8px;">
           ${Object.keys(prod.sizeMatrix).map(size => {
             const matrix = prod.sizeMatrix[size];
@@ -2562,7 +2582,7 @@ function showAdminDashboard() {
     const list = overlay.querySelector('#bundleProductsList');
     if (!list) return;
     if (pendingBundleProducts.length === 0) {
-      list.innerHTML = '<p style="text-align:center; color:var(--text-soft); font-size:0.85rem;">No products added yet</p>';
+      list.innerHTML = '<p style="text-align:center; color:var(--text-soft); font-size:0.85rem;">لسه مفيش منتجات مضافة</p>';
       return;
     }
 
@@ -2610,10 +2630,10 @@ function showAdminDashboard() {
 
     const btn = overlay.querySelector('#createBundleBtn');
     btn.disabled = true;
-    btn.innerHTML = 'Saving...';
+    btn.innerHTML = 'جاري الحفظ...';
     const saved = await saveStoreData();
     btn.disabled = false;
-    btn.innerHTML = '<i class="fas fa-save"></i> Save Offer';
+    btn.innerHTML = '<i class="fas fa-save"></i> حفظ العرض';
 
     if (saved) {
       overlay.querySelector('#bundleTitle').value = '';
@@ -2632,7 +2652,7 @@ function showAdminDashboard() {
     const cont = overlay.querySelector('#bundlesListAdmin');
     if (!cont) return;
     if (bundles.length === 0) {
-      cont.innerHTML = '<p style="text-align:center; color:var(--text-soft); padding:20px;">No offers yet</p>';
+      cont.innerHTML = '<p style="text-align:center; color:var(--text-soft); padding:20px;">مفيش عروض لسه</p>';
       return;
     }
 
@@ -2670,7 +2690,7 @@ function showAdminDashboard() {
         if (saved) {
           renderBundlesAdmin();
           renderOffers();
-          showToast('✅ Offer deleted');
+          showToast('✅ تم حذف العرض');
         }
       });
     }
@@ -2709,7 +2729,7 @@ function showAdminDashboard() {
 
       const saved = await saveStoreData();
       if (saved) {
-        showToast('✅ Offer updated');
+        showToast('✅ تم تحديث العرض');
         overlay.querySelector('#bundleTitle').value = '';
         overlay.querySelector('#bundleDesc').value = '';
         overlay.querySelector('#bundleDiscount').value = '';
@@ -2718,7 +2738,7 @@ function showAdminDashboard() {
         renderPendingBundleProducts();
         renderBundlesAdmin();
         renderOffers();
-        btn.innerHTML = '<i class="fas fa-save"></i> Save Offer';
+        btn.innerHTML = '<i class="fas fa-save"></i> حفظ العرض';
         btn.onclick = oldOnclick;
       }
     };
@@ -2729,7 +2749,7 @@ function showAdminDashboard() {
     if (!cont) return;
 
     if (products.length === 0) {
-      cont.innerHTML = '<p style="text-align:center;padding:20px;">No products</p>';
+      cont.innerHTML = '<p style="text-align:center;padding:20px;">مفيش منتجات</p>';
       return;
     }
 
@@ -2741,8 +2761,8 @@ function showAdminDashboard() {
           <span>${formatPrice(p.price)} — ${categoryLabels[p.category]}</span>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; justify-content:center;">
-          <button class="admin-edit-btn" data-edit="${p.id}" style="background:var(--accent-soft); color:var(--text-color); border:1px solid var(--border-color); padding:8px 16px; border-radius:50px; font-weight:700; cursor:pointer; font-size:0.85rem; display:flex; align-items:center; gap:6px;"><i class="fas fa-edit"></i> Edit</button>
-          <button class="admin-del-btn" data-del="${p.id}"><i class="fas fa-trash"></i> Delete</button>
+          <button class="admin-edit-btn" data-edit="${p.id}" style="background:var(--accent-soft); color:var(--text-color); border:1px solid var(--border-color); padding:8px 16px; border-radius:50px; font-weight:700; cursor:pointer; font-size:0.85rem; display:flex; align-items:center; gap:6px;"><i class="fas fa-edit"></i> تعديل</button>
+          <button class="admin-del-btn" data-del="${p.id}"><i class="fas fa-trash"></i> حذف</button>
         </div>
       </div>
     `).join('');
@@ -2760,7 +2780,7 @@ function showAdminDashboard() {
             renderProducts();
             renderFeatured();
             renderNewArrivals();
-            showToast('✅ Deleted');
+            showToast('✅ تم الحذف');
           }
         });
       };
@@ -2791,34 +2811,34 @@ function showAdminDashboard() {
         </div>
         <div class="modal-body">
           <div class="form-group">
-            <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">Product name</label>
+            <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">اسم المنتج</label>
             <input type="text" id="editProdName" class="admin-input" value="${escapeHtml(p.name)}">
           </div>
           <div class="form-group">
-            <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">Category</label>
+            <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">القسم</label>
             <select id="editProdCategory" class="admin-input">
-              <option value="tshirts" ${p.category === 'tshirts' ? 'selected' : ''}>T-Shirts</option>
-              <option value="pants" ${p.category === 'pants' ? 'selected' : ''}>Pants</option>
-              <option value="shoes" ${p.category === 'shoes' ? 'selected' : ''}>Shoes</option>
+              <option value="tshirts" ${p.category === 'tshirts' ? 'selected' : ''}>تيشيرتات</option>
+              <option value="pants" ${p.category === 'pants' ? 'selected' : ''}>بناطيل</option>
+              <option value="shoes" ${p.category === 'shoes' ? 'selected' : ''}>أحذية</option>
             </select>
           </div>
           <div class="form-group">
-            <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">Description</label>
+            <label style="font-weight:700;font-size:0.9rem;margin-bottom:5px;display:block;">الوصف</label>
             <textarea id="editProdDesc" class="admin-input" rows="3">${escapeHtml(p.description || '')}</textarea>
           </div>
 
           <div style="margin-top: 10px; display: flex; align-items: center; gap: 8px;">
             <input type="checkbox" id="editIsNew" ${p.isNew ? 'checked' : ''} style="width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer;">
-            <label for="editIsNew" style="font-weight: 700; font-size: 0.95rem; cursor: pointer;">Is this product "New Arrival"?</label>
+            <label for="editIsNew" style="font-weight: 700; font-size: 0.95rem; cursor: pointer;">منتج جديد؟</label>
           </div>
 
           <hr style="margin:15px 0; border:none; border-top:1px dashed var(--border-color);">
 
           <div style="margin-top:15px; margin-bottom:15px;">
-            <label style="font-weight:700;font-size:0.9rem; margin-bottom:10px; display:block;">Product image URLs:</label>
+            <label style="font-weight:700;font-size:0.9rem; margin-bottom:10px; display:block;">روابط صور المنتج:</label>
             <div style="display:flex; gap:10px; margin-bottom:10px;">
-              <input type="text" id="editImgUrlInput" class="admin-input" placeholder="Or paste image URL..." style="margin-bottom:0;">
-              <button type="button" id="editAddImgUrlBtn" class="admin-btn" style="padding:0 15px;">Add</button>
+              <input type="text" id="editImgUrlInput" class="admin-input" placeholder="أو الصق رابط صورة..." style="margin-bottom:0;">
+              <button type="button" id="editAddImgUrlBtn" class="admin-btn" style="padding:0 15px;">إضافة</button>
             </div>
             <div id="editGalleryPreview" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
           </div>
@@ -2881,7 +2901,7 @@ function showAdminDashboard() {
       else if (cat === 'pants') sizesList = ['28', '30', '32', '34', '36', '38', '40', '42'];
       else if (cat === 'shoes') sizesList = ['38', '39', '40', '41', '42', '43', '44', '45'];
 
-      let html = `<label style="font-weight:700;font-size:1rem;margin-bottom:10px;display:block;color:var(--accent);"><i class="fas fa-tags"></i> Sizes & Prices:</label>`;
+      let html = `<label style="font-weight:700;font-size:1rem;margin-bottom:10px;display:block;color:var(--accent);"><i class="fas fa-tags"></i> المقاسات والأسعار:</label>`;
 
       sizesList.forEach(size => {
         const matrix = (p.sizeMatrix && p.sizeMatrix[size]) ? p.sizeMatrix[size] : { qty: 0, price: p.price || 0, colors: [] };
@@ -2892,16 +2912,16 @@ function showAdminDashboard() {
             <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px dashed var(--border-color); padding-bottom:8px; margin-bottom:8px;">
               <div style="display:flex; align-items:center; gap:8px;">
                 <input type="checkbox" id="edit_size_chk_${size}" value="${size}" ${isChecked ? 'checked' : ''} style="width:16px;height:16px;accent-color:var(--accent);">
-                <strong style="font-size:1rem;">Size: ${size}</strong>
+                <strong style="font-size:1rem;">المقاس: ${size}</strong>
               </div>
               <div style="display:flex; gap:10px; align-items:center;">
-                <label style="font-size:0.85rem; font-weight:700;">Price:</label>
-                <input type="number" id="edit_size_price_${size}" value="${matrix.price}" placeholder="Size price" style="width:80px; padding:4px; border-radius:4px; border:1px solid var(--border-color); font-size:0.85rem;">
+                <label style="font-size:0.85rem; font-weight:700;">السعر:</label>
+                <input type="number" id="edit_size_price_${size}" value="${matrix.price}" placeholder="سعر المقاس" style="width:80px; padding:4px; border-radius:4px; border:1px solid var(--border-color); font-size:0.85rem;">
               </div>
             </div>
             <div style="display:flex; flex-wrap:wrap; gap:10px;">
               <div style="display:flex; align-items:center; gap:5px;">
-                <label style="font-size:0.85rem;">Qty:</label>
+                <label style="font-size:0.85rem;">الكمية:</label>
                 <input type="number" id="edit_size_qty_${size}" value="${matrix.qty}" min="0" style="width:50px; padding:4px; border-radius:4px; border:1px solid var(--border-color);">
               </div>
 
@@ -3014,11 +3034,11 @@ function showAdminDashboard() {
 
   async function renderOrdersAdmin() {
     const cont = overlay.querySelector('#ordersListAdmin');
-    cont.innerHTML = '<p style="text-align:center;padding:20px;"><i class="fas fa-spinner fa-spin"></i> Loading...</p>';
+    cont.innerHTML = '<p style="text-align:center;padding:20px;"><i class="fas fa-spinner fa-spin"></i> جاري التحميل...</p>';
 
     const list = await loadOrdersFromFirebase(currentOrdersFilter, false);
 
-    if (list.length === 0) { cont.innerHTML = '<p style="text-align:center;padding:20px;">No orders</p>'; return; }
+    if (list.length === 0) { cont.innerHTML = '<p style="text-align:center;padding:20px;">مفيش طلبات</p>'; return; }
 
     cont.innerHTML = list.map(o => {
       const status = getStatusInfo(o.status);
@@ -3036,9 +3056,9 @@ function showAdminDashboard() {
           <div style="font-weight:800;font-size:1.1rem;margin-bottom:15px;">${formatPrice(o.total)}</div>
 
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            ${o.status !== 'processing' ? `<button data-status="processing" data-oid="${o.firestoreId}" class="status-btn admin-btn" style="background:#3498db;padding:8px 15px;font-size:0.8rem;">Processing</button>` : ''}
-            ${o.status !== 'completed' ? `<button data-status="completed" data-oid="${o.firestoreId}" class="status-btn admin-btn" style="background:#27ae60;padding:8px 15px;font-size:0.8rem;">Completed</button>` : ''}
-            ${o.status !== 'cancelled' ? `<button data-status="cancelled" data-oid="${o.firestoreId}" class="status-btn admin-btn" style="background:#e74c3c;padding:8px 15px;font-size:0.8rem;">Cancel</button>` : ''}
+            ${o.status !== 'processing' ? `<button data-status="processing" data-oid="${o.firestoreId}" class="status-btn admin-btn" style="background:#3498db;padding:8px 15px;font-size:0.8rem;">قيد التنفيذ</button>` : ''}
+            ${o.status !== 'completed' ? `<button data-status="completed" data-oid="${o.firestoreId}" class="status-btn admin-btn" style="background:#27ae60;padding:8px 15px;font-size:0.8rem;">مكتمل</button>` : ''}
+            ${o.status !== 'cancelled' ? `<button data-status="cancelled" data-oid="${o.firestoreId}" class="status-btn admin-btn" style="background:#e74c3c;padding:8px 15px;font-size:0.8rem;">ملغي</button>` : ''}
           </div>
         </div>
       `;
@@ -3050,7 +3070,7 @@ function showAdminDashboard() {
         const st = btn.dataset.status;
         await updateOrderStatusInFirebase(oid, st);
         renderOrdersAdmin();
-        showToast('Status updated');
+        showToast('تم تحديث الحالة');
       };
     });
   }
@@ -3068,13 +3088,13 @@ function showAdminDashboard() {
     const cont = overlay.querySelector('#reviewsListAdmin');
     if (!cont) return;
 
-    cont.innerHTML = '<p style="text-align:center;padding:20px;"><i class="fas fa-spinner fa-spin"></i> Loading...</p>';
+    cont.innerHTML = '<p style="text-align:center;padding:20px;"><i class="fas fa-spinner fa-spin"></i> جاري التحميل...</p>';
 
     try {
       const reviews = await loadAllReviews();
 
       if (reviews.length === 0) {
-        cont.innerHTML = '<p style="text-align:center;padding:20px;">No reviews yet</p>';
+        cont.innerHTML = '<p style="text-align:center;padding:20px;">مفيش تقييمات لسه</p>';
         return;
       }
 
@@ -3086,7 +3106,7 @@ function showAdminDashboard() {
           <div style="margin-top:12px; padding:12px; background:linear-gradient(135deg, var(--accent-soft), var(--bg-soft)); border-left:4px solid var(--accent); border-radius:10px;">
             <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
               <i class="fas fa-store" style="color:var(--accent); font-size:0.85rem;"></i>
-              <strong style="font-size:0.85rem; color:var(--text-color);">Store reply:</strong>
+              <strong style="font-size:0.85rem; color:var(--text-color);">رد المتجر:</strong>
               <span style="font-size:0.7rem; color:var(--text-soft); margin-left:auto;">${new Date(reply.date).toLocaleDateString('en-US')}</span>
             </div>
             <p style="font-size:0.9rem; margin:0; color:var(--text-color); line-height:1.6;">${escapeHtml(reply.text)}</p>
@@ -3112,8 +3132,8 @@ function showAdminDashboard() {
             ${repliesHtml}
 
             <div class="admin-reply-box" style="margin-top:10px;">
-              <input type="text" placeholder="Write your reply here..." class="admin-reply-input" data-rid="${r.firestoreId}">
-              <button class="admin-reply-btn" data-rid="${r.firestoreId}">Reply</button>
+              <input type="text" placeholder="اكتب ردك هنا..." class="admin-reply-input" data-rid="${r.firestoreId}">
+              <button class="admin-reply-btn" data-rid="${r.firestoreId}">رد</button>
             </div>
             <button class="admin-del-btn" data-del-review="${r.firestoreId}" style="margin-top:8px;width:100%;">
               <i class="fas fa-trash"></i> Delete Review
@@ -3164,7 +3184,7 @@ function showAdminDashboard() {
       });
     } catch(e) {
       console.error(e);
-      cont.innerHTML = '<p style="text-align:center;padding:20px;">Failed to load</p>';
+      cont.innerHTML = '<p style="text-align:center;padding:20px;">تعذر التحميل</p>';
     }
   }
 
@@ -3205,6 +3225,7 @@ async function init() {
 
   applyStoreConfig();
   renderFeatured();
+  syncHeroImage();
   renderProducts();
   renderCart();
   updateCartCount();
@@ -3349,17 +3370,17 @@ async function init() {
 
   document.getElementById('clearCartBtn')?.addEventListener('click', () => {
     if (cart.length === 0) return;
-    showConfirm('Clear cart?', () => {
+    showConfirm('تفريغ السلة؟', () => {
       cart = [];
       saveCart();
       renderCart();
       updateCartCount();
-      showToast('Cart cleared');
+      showToast('تم تفريغ السلة');
     });
   });
 
   document.getElementById('confirmOrderBtn')?.addEventListener('click', () => {
-    if (cart.length === 0) { showToast('Your cart is empty'); return; }
+    if (cart.length === 0) { showToast('السلة فاضية'); return; }
     closeCart();
     setTimeout(() => document.getElementById('orderModal').classList.add('show'), 250);
   });
@@ -3379,7 +3400,7 @@ async function init() {
 
   document.getElementById('refreshOrdersBtn')?.addEventListener('click', () => {
     renderCustomerOrders();
-    showToast('Refreshed');
+    showToast('تم التحديث');
   });
 
   setupAdminLogin();
