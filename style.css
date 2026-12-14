@@ -28,6 +28,11 @@
   --info: #3498db;
   --footer-bg: #1a1a1a;
   --footer-text: #c9a961;
+  --radius-card: 16px;
+  --radius-pill: 999px;
+  --shadow-soft: 0 6px 24px rgba(26, 26, 26, 0.06);
+  --shadow-lift: 0 18px 40px rgba(26, 26, 26, 0.12);
+  --focus-ring: 0 0 0 3px rgba(201, 169, 97, 0.45);
 }
 
 body.dark-mode {
@@ -54,7 +59,7 @@ body.dark-mode {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
-  font-family: 'Poppins', system-ui, sans-serif;
+  font-family: 'Poppins', 'Cairo', system-ui, sans-serif;
 }
 
 html {
@@ -69,6 +74,8 @@ body {
   font-size: 16px;
   line-height: 1.6;
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 img {
@@ -112,13 +119,18 @@ input, select, textarea {
   transition: all 0.3s ease;
 }
 
+.navbar.is-scrolled {
+  box-shadow: 0 8px 28px rgba(26, 26, 26, 0.08);
+  border-bottom-color: transparent;
+}
+
 .navbar-inner {
   max-width: 1280px;
   margin: 0 auto;
-  padding: 18px 24px;
+  padding: 14px 24px;
   display: flex;
   align-items: center;
-  gap: 32px;
+  gap: 28px;
 }
 
 .menu-toggle {
@@ -140,11 +152,11 @@ input, select, textarea {
 }
 
 .logo h2 {
-  font-family: 'Playfair Display', serif;
-  font-size: 1.7rem;
+  font-family: 'Playfair Display', 'Cairo', serif;
+  font-size: 1.65rem;
   font-weight: 800;
   color: var(--text-color);
-  letter-spacing: 0.5px;
+  letter-spacing: 0.02em;
 }
 
 .nav-links {
@@ -256,7 +268,7 @@ input, select, textarea {
   grid-template-columns: 1fr 1fr;
   gap: 60px;
   align-items: center;
-  padding: 60px 0 80px;
+  padding: 64px 0 88px;
 }
 
 .hero-content {
@@ -264,28 +276,41 @@ input, select, textarea {
 }
 
 .hero-eyebrow {
-  font-size: 0.8rem;
-  letter-spacing: 4px;
-  color: var(--accent);
+  font-size: 0.72rem;
+  letter-spacing: 0.22em;
+  color: var(--accent-dark);
   font-weight: 700;
-  margin-bottom: 16px;
+  margin-bottom: 18px;
   text-transform: uppercase;
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.hero-eyebrow::before {
+  content: '';
+  display: inline-block;
+  width: 34px;
+  height: 1px;
+  background: var(--accent);
 }
 
 .hero-title {
-  font-family: 'Playfair Display', serif;
-  font-size: 4rem;
+  font-family: 'Playfair Display', 'Cairo', serif;
+  font-size: clamp(2.4rem, 5vw, 4rem);
   font-weight: 800;
-  line-height: 1.1;
+  line-height: 1.08;
+  letter-spacing: -0.015em;
   color: var(--text-color);
   margin-bottom: 20px;
 }
 
 .hero-subtitle {
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   color: var(--text-soft);
   line-height: 1.8;
   margin-bottom: 32px;
+  max-width: 46ch;
 }
 
 .hero-actions {
@@ -296,10 +321,20 @@ input, select, textarea {
 
 .hero-image {
   position: relative;
-  border-radius: 20px;
+  border-radius: 22px;
   overflow: hidden;
   aspect-ratio: 4/5;
   max-height: 600px;
+  box-shadow: var(--shadow-soft);
+}
+
+.hero-image::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgba(26, 26, 26, 0.06);
+  pointer-events: none;
 }
 
 .hero-image img {
@@ -320,11 +355,15 @@ input, select, textarea {
   background: var(--btn-primary);
   color: var(--btn-primary-text);
   padding: 14px 32px;
-  border-radius: 50px;
+  border-radius: var(--radius-pill);
   font-size: 0.95rem;
   font-weight: 700;
   transition: all 0.25s ease;
   letter-spacing: 0.3px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 
 .btn-primary:hover {
@@ -336,12 +375,16 @@ input, select, textarea {
 .btn-outline {
   background: transparent;
   color: var(--text-color);
-  border: 2px solid var(--text-color);
+  border: 1.5px solid var(--text-color);
   padding: 12px 30px;
-  border-radius: 50px;
+  border-radius: var(--radius-pill);
   font-size: 0.95rem;
   font-weight: 700;
   transition: all 0.25s ease;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 
 .btn-outline:hover {
@@ -353,7 +396,7 @@ input, select, textarea {
    SECTIONS
    ============================================ */
 .section {
-  padding: 40px 0;
+  padding: 48px 0;
 }
 
 .section-header {
@@ -366,20 +409,21 @@ input, select, textarea {
 }
 
 .section-title {
-  font-family: 'Playfair Display', serif;
-  font-size: 2rem;
+  font-family: 'Playfair Display', 'Cairo', serif;
+  font-size: clamp(1.5rem, 2.4vw, 2.1rem);
   font-weight: 700;
+  letter-spacing: -0.01em;
   color: var(--text-color);
 }
 
 .section-link {
-  color: var(--accent);
+  color: var(--accent-dark);
   font-weight: 600;
   font-size: 0.9rem;
   display: flex;
   align-items: center;
   gap: 6px;
-  transition: gap 0.2s ease;
+  transition: gap 0.2s ease, color 0.2s ease;
 }
 
 .section-link:hover {
@@ -402,7 +446,7 @@ input, select, textarea {
 }
 
 .page-title {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Playfair Display', 'Cairo', serif;
   font-size: 2.5rem;
   font-weight: 700;
   color: var(--text-color);
@@ -434,14 +478,15 @@ input, select, textarea {
 }
 
 .cat-pill {
-  padding: 8px 22px;
-  border-radius: 50px;
-  font-size: 0.88rem;
+  padding: 9px 20px;
+  border-radius: var(--radius-pill);
+  font-size: 0.86rem;
   font-weight: 600;
   color: var(--text-soft);
   border: 1.5px solid var(--border-color);
   transition: all 0.2s ease;
   background: transparent;
+  white-space: nowrap;
 }
 
 .cat-pill:hover {
@@ -453,6 +498,7 @@ input, select, textarea {
   background: var(--btn-primary);
   color: var(--btn-primary-text);
   border-color: var(--btn-primary);
+  box-shadow: 0 6px 16px rgba(26, 26, 26, 0.14);
 }
 
 .filter-actions {
@@ -515,7 +561,7 @@ input, select, textarea {
 .products-grid,
 .featured-grid {
   display: grid;
-  gap: 28px;
+  gap: 26px 24px;
 }
 
 .products-grid {
@@ -533,16 +579,17 @@ input, select, textarea {
 }
 
 .product-card:hover {
-  transform: translateY(-6px);
+  transform: translateY(-4px);
 }
 
 .product-image-wrap {
   position: relative;
-  border-radius: 14px;
+  border-radius: var(--radius-card);
   overflow: hidden;
   aspect-ratio: 3/4;
   background: var(--bg-soft);
   margin-bottom: 14px;
+  box-shadow: inset 0 0 0 1px rgba(26, 26, 26, 0.04);
 }
 
 .product-image {
@@ -588,18 +635,19 @@ input, select, textarea {
   position: absolute;
   top: 12px;
   right: 12px;
-  width: 38px;
-  height: 38px;
+  width: 34px;
+  height: 34px;
   border-radius: 50%;
   background: rgba(255,255,255,0.92);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 0.95rem;
-  color: #888;
+  font-size: 0.85rem;
+  color: #8a8a8a;
   z-index: 2;
   transition: all 0.2s ease;
   backdrop-filter: blur(6px);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
 }
 
 .fav-btn:hover {
@@ -634,31 +682,32 @@ input, select, textarea {
 }
 
 .product-info {
-  padding: 0 4px;
+  padding: 0 2px;
 }
 
 .product-category-label {
-  font-size: 0.72rem;
+  font-size: 0.66rem;
   color: var(--text-soft);
-  letter-spacing: 1.5px;
+  letter-spacing: 0.14em;
   text-transform: uppercase;
   font-weight: 600;
   margin-bottom: 6px;
 }
 
 .product-name {
-  font-size: 1rem;
-  font-weight: 700;
+  font-size: 0.98rem;
+  font-weight: 600;
   color: var(--text-color);
-  margin-bottom: 8px;
-  line-height: 1.4;
+  margin-bottom: 6px;
+  line-height: 1.45;
+  text-align: left;
 }
 
 .product-rating {
   display: flex;
   align-items: center;
   gap: 4px;
-  margin-bottom: 8px;
+  margin-bottom: 6px;
 }
 
 .product-rating .stars {
@@ -683,11 +732,12 @@ input, select, textarea {
 
 .product-price {
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: 10px;
-  font-size: 1.05rem;
-  font-weight: 800;
+  font-size: 1rem;
+  font-weight: 700;
   color: var(--text-color);
+  letter-spacing: 0.01em;
 }
 
 .product-price .old-price {
@@ -706,17 +756,19 @@ input, select, textarea {
    ============================================ */
 .offers-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(320px, 440px));
+  justify-content: center;
   gap: 24px;
 }
 
 .offer-card {
   background: linear-gradient(135deg, var(--accent-soft), var(--bg-soft));
-  border-radius: 20px;
-  padding: 32px;
+  border-radius: 22px;
+  padding: 34px;
   position: relative;
   overflow: hidden;
-  transition: transform 0.3s ease;
+  transition: transform 0.3s ease, box-shadow 0.3s ease;
+  box-shadow: inset 0 0 0 1px rgba(201, 169, 97, 0.35);
 }
 
 .offer-card:hover {
@@ -736,38 +788,49 @@ input, select, textarea {
 
 .offer-tag {
   display: inline-block;
-  background: var(--accent);
-  color: #1a1a1a;
+  background: var(--text-color);
+  color: var(--bg-body);
   padding: 6px 16px;
-  border-radius: 30px;
-  font-size: 0.78rem;
-  font-weight: 800;
-  margin-bottom: 16px;
+  border-radius: var(--radius-pill);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin-bottom: 18px;
 }
 
 .offer-title {
-  font-family: 'Playfair Display', serif;
-  font-size: 1.6rem;
+  font-family: 'Playfair Display', 'Cairo', serif;
+  font-size: clamp(1.35rem, 2vw, 1.75rem);
   font-weight: 700;
   color: var(--text-color);
   margin-bottom: 12px;
-  line-height: 1.3;
+  line-height: 1.35;
+  text-align: left;
 }
 
 .offer-desc {
   color: var(--text-soft);
   margin-bottom: 24px;
   font-size: 0.95rem;
+  line-height: 1.75;
+  text-align: left;
 }
 
 .offer-action {
   background: var(--btn-primary);
   color: var(--btn-primary-text);
-  padding: 12px 28px;
-  border-radius: 50px;
+  padding: 13px 30px;
+  border-radius: var(--radius-pill);
   font-size: 0.9rem;
   font-weight: 700;
   transition: all 0.2s ease;
+}
+
+.offer-meta {
+  font-size: 0.9rem;
+  color: var(--text-soft);
+  margin-bottom: 20px;
 }
 
 .offer-action:hover {
@@ -793,6 +856,12 @@ input, select, textarea {
 
 .empty-state p {
   font-size: 1rem;
+}
+
+.empty-state-hint {
+  font-size: 0.85rem;
+  opacity: 0.75;
+  margin-top: 6px;
 }
 
 .breadcrumbs {
@@ -886,11 +955,12 @@ input, select, textarea {
 }
 
 .product-details-title {
-  font-family: 'Playfair Display', serif;
-  font-size: 2.2rem;
+  font-family: 'Playfair Display', 'Cairo', serif;
+  font-size: clamp(1.6rem, 3vw, 2.2rem);
   font-weight: 700;
   color: var(--text-color);
-  line-height: 1.2;
+  line-height: 1.25;
+  text-align: left;
 }
 
 .product-details-rating {
@@ -914,7 +984,7 @@ input, select, textarea {
 }
 
 .product-details-price {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Playfair Display', 'Cairo', serif;
   font-size: 2rem;
   font-weight: 800;
   color: var(--text-color);
@@ -941,6 +1011,7 @@ input, select, textarea {
   padding: 20px;
   background: var(--bg-soft);
   border-radius: 14px;
+  text-align: left;
 }
 
 .option-section {
@@ -1101,7 +1172,7 @@ input, select, textarea {
 }
 
 .reviews-section h3 {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Playfair Display', 'Cairo', serif;
   font-size: 1.5rem;
   margin-bottom: 20px;
 }
@@ -1579,7 +1650,7 @@ input, select, textarea {
 }
 
 .quick-view-info h2 {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Playfair Display', 'Cairo', serif;
   font-size: 1.5rem;
   line-height: 1.3;
 }
@@ -1960,8 +2031,8 @@ body.dark-mode .order-notes {
 footer {
   background: var(--footer-bg);
   color: var(--footer-text);
-  padding: 60px 24px 30px;
-  margin-top: 80px;
+  padding: 72px 24px 32px;
+  margin-top: 96px;
 }
 
 .footer-inner {
@@ -1970,16 +2041,18 @@ footer {
 }
 
 .footer-brand h3 {
-  font-family: 'Playfair Display', serif;
-  font-size: 2rem;
+  font-family: 'Playfair Display', 'Cairo', serif;
+  font-size: 1.9rem;
+  letter-spacing: 0.02em;
   color: var(--accent);
   margin-bottom: 8px;
 }
 
 .footer-brand p {
-  color: rgba(255,255,255,0.5);
+  color: rgba(255,255,255,0.55);
   font-size: 0.88rem;
   margin-bottom: 30px;
+  max-width: 46ch;
 }
 
 .footer-info {
@@ -1994,8 +2067,8 @@ footer {
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 0.88rem;
-  color: rgba(255,255,255,0.75);
+  font-size: 0.9rem;
+  color: rgba(255,255,255,0.78);
 }
 
 .footer-info i {
@@ -2129,7 +2202,7 @@ body.admin-open .whatsapp-fab {
 }
 
 .admin-top h2 {
-  font-family: 'Playfair Display', serif;
+  font-family: 'Playfair Display', 'Cairo', serif;
   font-size: 1.8rem;
   color: var(--text-color);
 }
@@ -2386,4 +2459,84 @@ body.admin-open .whatsapp-fab {
   border-radius: 8px;
   font-weight: 700;
   cursor: pointer;
+}
+/* ============================================
+   LOADING SKELETONS
+   ============================================ */
+.skeleton-card {
+  pointer-events: none;
+}
+
+.skeleton-card:hover {
+  transform: none;
+}
+
+.skeleton-block,
+.skeleton-line {
+  background: linear-gradient(90deg, var(--bg-soft) 25%, rgba(255, 255, 255, 0.6) 37%, var(--bg-soft) 63%);
+  background-size: 400% 100%;
+  animation: skeletonShimmer 1.4s ease infinite;
+  border-radius: 8px;
+}
+
+.skeleton-block {
+  width: 100%;
+  aspect-ratio: 3/4;
+  border-radius: var(--radius-card);
+}
+
+.skeleton-line {
+  height: 12px;
+  margin-bottom: 8px;
+}
+
+.skeleton-line-sm {
+  width: 55%;
+}
+
+@keyframes skeletonShimmer {
+  0% { background-position: 100% 50%; }
+  100% { background-position: 0 50%; }
+}
+
+/* ============================================
+   FOCUS & MOTION
+   ============================================ */
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-block,
+  .skeleton-line {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ============================================
+   DARK MODE POLISH
+   ============================================ */
+body.dark-mode .product-image-wrap {
+  background: #1f1f1f;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+body.dark-mode .skeleton-block,
+body.dark-mode .skeleton-line {
+  background: linear-gradient(90deg, #1f1f1f 25%, #2b2b2b 37%, #1f1f1f 63%);
+  background-size: 400% 100%;
+}
+
+body.dark-mode footer {
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
