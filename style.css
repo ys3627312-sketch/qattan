@@ -3111,3 +3111,9 @@ body.dark-mode .offer-card {
 body.dark-mode footer {
   border-top: 1px solid rgba(255, 255, 255, 0.08);
 }
+
+/* Toasts are informational only and must never swallow a tap on the controls behind them. */
+.toast-msg {
+  pointer-events: none;
+  bottom: 132px;
+}

@@ -562,7 +562,7 @@ function renderProductCard(p) {
         <button class="fav-btn ${isFav ? 'active' : ''}" data-fav-id="${p.id}" aria-label="Favorite">
           <i class="fas fa-heart"></i>
         </button>
-        <img class="product-image" src="${escapeHtml(buildImageUrl(p.image, p.name))}" alt="${escapeHtml(p.name)}" loading="lazy">
+        <img class="product-image" src="${escapeHtml(buildImageUrl(p.image, p.name))}" alt="${escapeHtml(p.name)}" loading="lazy" decoding="async" onerror="this.onerror=null;this.src='https://placehold.co/400x533/f0ebe1/1a1a1a?text=Qattan';">
         <button class="quick-view-btn" data-qv-id="${p.id}">Quick View</button>
       </div>
       <div class="product-info">
@@ -893,7 +893,7 @@ async function renderProductDetails(id) {
   container.innerHTML = `
     <div class="product-gallery">
       <div class="product-gallery-main">
-        <img id="mainImage" src="${escapeHtml(buildImageUrl(uniqueImgs[0], p.name))}" alt="${escapeHtml(p.name)}">
+        <img id="mainImage" src="${escapeHtml(buildImageUrl(uniqueImgs[0], p.name))}" alt="${escapeHtml(p.name)}" onerror="this.onerror=null;this.src='https://placehold.co/800x1000/f0ebe1/1a1a1a?text=Qattan';">
       </div>
       ${uniqueImgs.length > 1 ? `
         <div class="product-gallery-thumbs">
