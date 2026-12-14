@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>قطان | هدوم رجالي</title>
   <meta name="description" content="قطان — هدوم رجالي بقطن مصري ١٠٠٪. قصّات هادية وتفاصيل تفرق، وتوصيل لكل المحافظات.">
-  <meta name="theme-color" content="#f2efe7">
+  <meta name="theme-color" content="#f6f4ee">
   <meta property="og:title" content="قطان | هدوم رجالي">
   <meta property="og:description" content="هدوم رجالي بقطن مصري ١٠٠٪. قصّات هادية وتفاصيل تفرق.">
   <meta property="og:type" content="website">
@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="style.css">
 
   <style>
-    html { background: #f2efe7; }
+    html { background: #f6f4ee; }
     @keyframes spinLoader { to { transform: rotate(360deg); } }
     #pageLoader { transition: opacity 0.4s ease; }
     #pageLoader.is-hidden { opacity: 0; pointer-events: none; }
@@ -27,8 +27,8 @@
 </head>
 <body style="visibility: hidden;">
 
-<div id="pageLoader" style="position:fixed;inset:0;background:#f2efe7;z-index:99999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;">
-  <div style="width:44px;height:44px;border:2px solid #d9d2c3;border-top-color:#a9834a;border-radius:50%;animation:spinLoader 0.9s linear infinite;"></div>
+<div id="pageLoader" style="position:fixed;inset:0;background:#f6f4ee;z-index:99999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;">
+  <div style="width:44px;height:44px;border:3px solid #e3ded1;border-top-color:#2b4bff;border-radius:50%;animation:spinLoader 0.9s linear infinite;"></div>
   <p style="font-family:'Amiri',serif;color:#14130f;font-weight:700;font-size:1.05rem;letter-spacing:0.02em;">قطان</p>
 </div>
 
@@ -40,7 +40,7 @@
 
     <div class="brand" id="logoLink">
       <span class="brand-mark" id="storeName">قطان</span>
-      <span class="brand-sub">QATTAN</span>
+      <span class="brand-sub">Qattan</span>
     </div>
 
     <nav class="nav-links" aria-label="التنقل الرئيسي">
@@ -67,16 +67,10 @@
 
   <div class="ribbon" aria-hidden="true">
     <div class="ribbon-track">
-      <span>قطن مصري ١٠٠٪</span><span class="dot">·</span>
-      <span>قصّات هادية</span><span class="dot">·</span>
-      <span>توصيل لكل المحافظات</span><span class="dot">·</span>
-      <span>استبدال خلال ١٤ يوم</span><span class="dot">·</span>
-      <span>الدفع عند الاستلام</span><span class="dot">·</span>
-      <span>قطن مصري ١٠٠٪</span><span class="dot">·</span>
-      <span>قصّات هادية</span><span class="dot">·</span>
-      <span>توصيل لكل المحافظات</span><span class="dot">·</span>
-      <span>استبدال خلال ١٤ يوم</span><span class="dot">·</span>
-      <span>الدفع عند الاستلام</span><span class="dot">·</span>
+      <span>قطن مصري ١٠٠٪</span>
+      <span>توصيل لكل المحافظات</span>
+      <span>استبدال خلال ١٤ يوم</span>
+      <span>الدفع عند الاستلام</span>
     </div>
   </div>
 </header>
@@ -87,9 +81,9 @@
 
     <section class="hero">
       <div class="hero-copy">
-        <p class="hero-eyebrow" id="heroEyebrow">المجموعة</p>
+        <p class="hero-eyebrow" id="heroEyebrow">وصل حديثاً · دفعة الصيف</p>
         <h1 class="hero-title">هدوم بسيطة،<br>معمولة تعيش.</h1>
-        <p class="hero-subtitle">قطن مصري ١٠٠٪، قصّات هادية، وتفاصيل تفرق في اللبس اليومي. اختار مقاسك وإحنا نوصّلك لباب البيت.</p>
+        <p class="hero-subtitle">قطن مصري ١٠٠٪، قصّات هادية، ومقاسات لكل الأجسام. اختار مقاسك وإحنا نوصّلك لباب البيت.</p>
         <div class="hero-actions">
           <button class="btn-primary" id="heroShopBtn">اتفرج على المجموعة</button>
           <button class="btn-outline" id="heroNewBtn">وصل حديثاً</button>
@@ -107,10 +101,16 @@
       </figure>
     </section>
 
-    <section class="section">
+    <section class="perks">
+      <div class="perk"><i class="fas fa-truck-fast"></i><div><b>توصيل ٢–٤ أيام</b><span>لكل المحافظات</span></div></div>
+      <div class="perk"><i class="fas fa-money-bill-wave"></i><div><b>الدفع عند الاستلام</b><span>من غير أي رسوم زيادة</span></div></div>
+      <div class="perk"><i class="fas fa-rotate-left"></i><div><b>استبدال ١٤ يوم</b><span>لو المقاس مش مظبوط</span></div></div>
+    </section>
+
+    <section class="section reveal">
       <header class="section-head">
         <div>
-          <span class="section-index">٠١</span>
+          <span class="section-index">جديد</span>
           <h2 class="section-title">وصل حديثاً</h2>
         </div>
         <a href="#" class="section-link" data-page="new">كل الجديد <i class="fas fa-arrow-left"></i></a>
@@ -141,7 +141,7 @@
       </div>
     </section>
 
-    <section class="section">
+    <section class="section reveal">
       <header class="section-head">
         <div>
           <span class="section-index">٠٢</span>
@@ -150,6 +150,11 @@
         <span class="results-count" id="resultsCount">0 منتج</span>
       </header>
       <div id="itemsContainer" class="products-grid"></div>
+    </section>
+
+    <section class="quote-block reveal">
+      <p>مش عارف مقاسك؟ كلّمنا على واتساب وإحنا نساعدك تختار.</p>
+      <span>قطان</span>
     </section>
   </div>
 
@@ -340,6 +345,23 @@
       if (loader) loader.remove();
     }
   }, 6000);
+
+  // Scroll reveals (presentation only).
+  (function () {
+    try {
+      var els = document.querySelectorAll('.reveal');
+      if (!('IntersectionObserver' in window)) {
+        els.forEach(function (el) { el.classList.add('is-in'); });
+        return;
+      }
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+        });
+      }, { rootMargin: '0px 0px -8% 0px', threshold: 0.05 });
+      els.forEach(function (el) { io.observe(el); });
+    } catch (err) {}
+  })();
 </script>
 </body>
 </html>
