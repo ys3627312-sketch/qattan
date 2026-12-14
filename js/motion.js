@@ -221,6 +221,14 @@
 
     var navTimer = null, safetyTimer = null;
 
+    function samePage(a, b) {
+      var norm = function (p) {
+        p = String(p || "/").replace(/\/index\.html?$/i, "/");
+        return p === "" ? "/" : p;
+      };
+      return norm(a) === norm(b);
+    }
+
     /* حالة نظيفة مضمونة: الستارة مفتوحة، مفيش بلوك، مفيش مؤقتات شغالة */
     function open() {
       if (navTimer) { clearTimeout(navTimer); navTimer = null; }
@@ -254,8 +262,10 @@
       var url;
       try { url = new URL(href, location.href); } catch (err) { return; }
 
-      /* نفس الصفحة (لينك جوه الصفحة): مفيش تحميل جديد، فمفيش ستارة خالص */
-      if (url.pathname === location.pathname && url.search === location.search) {
+      /* نفس الصفحة (لينك جوه الصفحة): مفيش تحميل جديد، فمفيش ستارة خالص.
+         لازم نعتبر "/" و "/index.html" نفس الصفحة، لأن الدومين بيفتح على "/"
+         واللينكات مكتوبة "index.html#..." */
+      if (samePage(url.pathname, location.pathname) && url.search === location.search) {
         if (!url.hash) return;
         var target = null;
         try { target = document.querySelector(url.hash); } catch (err) { target = null; }
