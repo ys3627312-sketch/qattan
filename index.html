@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>نَسيج — هدوم بسيطة تعيش معاك</title>
+  <meta name="description" content="قطع أساسية من القطن والكتان الطبيعي، بقصّات مريحة وألوان هادية. شحن لكل المحافظات والدفع عند الاستلام.">
+  <meta name="theme-color" content="#f6f2ea">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="نَسيج — هدوم بسيطة تعيش معاك">
+  <meta property="og:description" content="قطع أساسية من القطن والكتان الطبيعي، بقصّات مريحة وألوان هادية.">
+  <meta property="og:image" content="assets/hero.jpg">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Almarai:wght@300;400;700;800&family=Amiri:ital@0;1&family=Reem+Kufi:wght@400..700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="home">
+
+  <div id="app-header"></div>
+
+  <main>
+    <!-- ============================ الهيرو ============================ -->
+    <section class="hero container">
+      <div class="hero__body reveal">
+        <p class="eyebrow" data-bind="hero.eyebrow"></p>
+        <h1 class="hero__title" data-bind="hero.title"></h1>
+        <p class="hero__text" data-bind="hero.text"></p>
+        <div class="hero__cta">
+          <a class="btn btn--primary" href="#shop" data-bind="hero.cta"></a>
+          <a class="btn btn--ghost" href="#fabric" data-bind="hero.ctaSecondary"></a>
+        </div>
+      </div>
+      <figure class="hero__media reveal">
+        <img data-img="hero.image" alt="مجموعة نسيج" width="900" height="1125" fetchpriority="high">
+        <figcaption class="hero__tag" data-bind="hero.imageTag"></figcaption>
+      </figure>
+    </section>
+
+    <!-- ============================ المميزات ========================== -->
+    <section class="usps" aria-label="مميزات المتجر">
+      <div class="container usps__inner" id="usps"></div>
+    </section>
+
+    <!-- ============================ المتجر ============================ -->
+    <section class="section container" id="shop">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow">المتجر</p>
+          <h2>كل القطع</h2>
+        </div>
+        <p class="section-head__count" data-count="results"></p>
+      </div>
+
+      <div class="toolbar">
+        <div class="chips" id="cat-chips" role="group" aria-label="الأقسام"></div>
+        <div class="toolbar__tools">
+          <label class="field-search">
+            <svg class="icon icon--sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+            <input type="search" id="toolbar-search" placeholder="دوّر على قطعة…" autocomplete="off" aria-label="بحث في المنتجات">
+          </label>
+          <div class="select-wrap">
+            <select id="sort-select" aria-label="ترتيب المنتجات">
+              <option value="featured">الأكثر تميّزًا</option>
+              <option value="new">الأحدث</option>
+              <option value="price-asc">الأرخص أولاً</option>
+              <option value="price-desc">الأغلى أولاً</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid" id="grid"></div>
+      <p class="empty" id="grid-empty" hidden>مفيش قطع مطابقة. جرّب كلمة تانية أو شيل الفلتر.</p>
+    </section>
+
+    <!-- ============================ القماش ============================ -->
+    <section class="fabric section" id="fabric">
+      <div class="container fabric__inner">
+        <figure class="fabric__media reveal">
+          <img data-img="fabric.image" alt="قطن طبيعي" width="900" height="1125" loading="lazy">
+        </figure>
+        <div class="fabric__text reveal">
+          <p class="eyebrow" data-bind="fabric.eyebrow"></p>
+          <h2 data-bind="fabric.title"></h2>
+          <p data-bind="fabric.text"></p>
+          <dl class="stats" id="fabric-stats"></dl>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ لوك بوك =========================== -->
+    <section class="section container">
+      <div class="lookbook reveal">
+        <img data-img="lookbook.image" alt="لوك بوك نسيج" width="1200" height="800" loading="lazy">
+        <div class="lookbook__body">
+          <p class="eyebrow" data-bind="lookbook.eyebrow"></p>
+          <h2 data-bind="lookbook.title"></h2>
+          <p data-bind="lookbook.text"></p>
+          <a class="btn btn--sm" href="#shop" data-bind="lookbook.cta"></a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================ واتساب =========================== -->
+    <section class="help-band">
+      <div class="container help-band__inner">
+        <h2>محتاج مساعدة في المقاس؟</h2>
+        <p>ابعتلنا طولك ووزنك على واتساب، وهنقولك المقاس المناسب في دقيقة. ولو عايز تشوف القطع على الطبيعة، كلمنا.</p>
+        <a class="btn" id="help-wa" href="#" target="_blank" rel="noopener">اطلب على واتساب</a>
+      </div>
+    </section>
+  </main>
+
+  <div id="app-footer"></div>
+  <div id="app-chrome"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

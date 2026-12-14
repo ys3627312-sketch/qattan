@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ar" dir="rtl" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>إتمام الطلب — نَسيج</title>
+  <meta name="description" content="أكمل بيانات التوصيل وأرسل الأوردر على واتساب.">
+  <meta name="theme-color" content="#f6f2ea">
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Almarai:wght@300;400;700;800&family=Amiri:ital@0;1&family=Reem+Kufi:wght@400..700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body data-page="checkout">
+
+  <div id="app-header"></div>
+
+  <main class="container">
+    <div class="checkout" id="checkout-wrap">
+
+      <form class="panel" id="checkout-form" novalidate>
+        <h2>بيانات التوصيل</h2>
+        <div class="form-grid">
+          <div class="field">
+            <label for="name">الاسم بالكامل</label>
+            <input id="name" name="name" type="text" autocomplete="name" placeholder="محمد أحمد">
+            <span class="field__err">اكتب اسمك بالكامل</span>
+          </div>
+          <div class="field">
+            <label for="phone">رقم الموبايل</label>
+            <input id="phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx">
+            <span class="field__err">رقم مصري ١١ رقم يبدأ بـ 01</span>
+          </div>
+          <div class="field">
+            <label for="city">المحافظة</label>
+            <select id="city" name="city"></select>
+            <span class="field__err">اختار المحافظة</span>
+          </div>
+          <div class="field field--full">
+            <label for="address">العنوان بالتفصيل</label>
+            <textarea id="address" name="address" autocomplete="street-address" placeholder="الشارع، رقم العمارة، الدور، علامة مميزة"></textarea>
+            <span class="field__err">اكتب عنوان واضح يوصل للمندوب</span>
+          </div>
+          <div class="field field--full">
+            <label for="notes">ملاحظات (اختياري)</label>
+            <textarea id="notes" name="notes" placeholder="وقت مناسب للتوصيل، مقاس بديل، أي حاجة تحب تقولها"></textarea>
+          </div>
+        </div>
+
+        <h2 style="margin-top:26px">طريقة الدفع</h2>
+        <div class="pay-opt" id="pay-methods"></div>
+
+        <button class="btn btn--primary btn--wide" type="submit" style="margin-top:22px">تأكيد الأوردر</button>
+        <p class="note">بالضغط على «تأكيد الأوردر» بيتم تجهيز رسالة فيها تفاصيل طلبك، وتفتح على واتساب عشان تبعتها لنا. مش بتدفع أي حاجة على الموقع.</p>
+      </form>
+
+      <aside class="panel summary">
+        <h2>ملخص الأوردر</h2>
+        <div class="summary__items" id="summary-items"></div>
+        <div id="summary-lines"></div>
+        <div class="summary__trust" id="summary-trust"></div>
+        <a class="btn btn--ghost btn--wide btn--sm" href="index.html#shop" style="margin-top:18px">كمّل تسوق</a>
+      </aside>
+
+    </div>
+  </main>
+
+  <div id="app-footer"></div>
+  <div id="app-chrome"></div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
