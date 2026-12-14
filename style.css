@@ -630,3 +630,6 @@ dialog::backdrop { background: rgba(5,5,4,.72); backdrop-filter: blur(6px); }
     margin-inline-end: calc(var(--pad) * -1);
   }
 }
+
+/* عشان الهيدر الثابت ميجيش فوق بداية القسم اللي بننط له */
+#chapters, #look { scroll-margin-block-start: var(--hdr); }

@@ -218,22 +218,61 @@
   function transitions() {
     var c = $("#curtain");
     if (!c) return;
-    if (reduce) { c.classList.add("is-open"); return; }
-    setTimeout(function () { c.classList.add("is-open"); }, 140);
-    window.addEventListener("pageshow", function (e) {
-      if (e.persisted) { c.classList.remove("is-busy"); c.classList.add("is-open"); }
-    });
+
+    var navTimer = null, safetyTimer = null;
+
+    /* حالة نظيفة مضمونة: الستارة مفتوحة، مفيش بلوك، مفيش مؤقتات شغالة */
+    function open() {
+      if (navTimer) { clearTimeout(navTimer); navTimer = null; }
+      if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+      c.classList.remove("is-busy");
+      c.classList.add("is-open");
+    }
+    function shut() {
+      c.classList.remove("is-open");
+      c.classList.add("is-busy");
+    }
+
+    if (reduce) { open(); return; }
+
+    /* الستارة تتفتح على أي مسار تحميل ممكن */
+    requestAnimationFrame(function () { setTimeout(open, 140); });
+    window.addEventListener("load", open);
+    window.addEventListener("pageshow", open);          /* بيشمل الرجوع من الكاش (bfcache) */
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) open(); });
+    setTimeout(open, 2600);                              /* شبكة أمان لو أي حاجة علقت */
+
     document.addEventListener("click", function (e) {
+      if (e.button !== 0) return;
       var a = e.target.closest("a[href]");
       if (!a) return;
       var href = a.getAttribute("href");
       if (!href || a.target === "_blank" || a.hasAttribute("download")) return;
-      if (/^(#|https?:|mailto:|tel:|javascript:)/.test(href)) return;
-      if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+      if (/^(https?:|mailto:|tel:|javascript:)/i.test(href)) return;
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+
+      var url;
+      try { url = new URL(href, location.href); } catch (err) { return; }
+
+      /* نفس الصفحة (لينك جوه الصفحة): مفيش تحميل جديد، فمفيش ستارة خالص */
+      if (url.pathname === location.pathname && url.search === location.search) {
+        if (!url.hash) return;
+        var target = null;
+        try { target = document.querySelector(url.hash); } catch (err) { target = null; }
+        e.preventDefault();
+        open();
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (history.replaceState) history.replaceState(null, "", url.hash);
+        return;
+      }
+
+      /* صفحة تانية: قفل الستارة، وبعدها نروح — مع إلغاء أي انتقال سابق */
       e.preventDefault();
-      c.classList.remove("is-open");
-      c.classList.add("is-busy");
-      setTimeout(function () { window.location.href = href; }, 640);
+      if (navTimer) { clearTimeout(navTimer); navTimer = null; }
+      shut();
+      navTimer = setTimeout(function () { window.location.href = url.href; }, 620);
+      /* لو الملاحة ما حصلتش لأي سبب، الستارة ترجع تتفتح لوحدها */
+      safetyTimer = setTimeout(open, 2400);
     });
   }
 
