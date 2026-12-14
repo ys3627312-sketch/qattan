@@ -1397,7 +1397,7 @@ async function sendOrder() {
       const bundleItemsDesc = c.items.map(i => `${i.productName} (${i.size}${i.color ? '-'+i.color : ''}) ×${i.qty}`).join(' + ');
       summaryParts.push(`[Offer] ${c.bundleTitle}: ${bundleItemsDesc}`);
     } else {
-      summaryParts.push(`${c.name} ×${c.quantity}${c.size ? ' ('+c.size+')' : ''}${c.color ? ' - '+c.color : ''}`);
+      summaryParts.push(`${colorLabel(c.name)} ×${c.quantity}${c.size ? ' ('+c.size+')' : ''}${c.color ? ' - '+c.color : ''}`);
     }
   });
   const summary = summaryParts.join(' · ');
@@ -2403,7 +2403,7 @@ function showAdminDashboard() {
                 <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
                   <input type="checkbox" id="size_${size}_color_${c.id}" value="${c.name}" ${c.id === 'black' ? 'checked' : ''}>
                   <span style="font-size:0.8rem; display:inline-block; width:12px; height:12px; border-radius:50%; background:${c.hex}; border:1px solid var(--border-color);"></span>
-                  <span style="font-size:0.8rem;">${c.name}</span>
+                  <span style="font-size:0.8rem;">${colorLabel(c.name)}</span>
                 </label>
               `).join('')}
             </div>
@@ -2932,7 +2932,7 @@ function showAdminDashboard() {
                     <label style="display:flex; align-items:center; gap:4px; cursor:pointer;">
                       <input type="checkbox" id="edit_size_${size}_color_${c.id}" value="${c.name}" ${isColorChecked ? 'checked' : ''}>
                       <span style="font-size:0.8rem; display:inline-block; width:12px; height:12px; border-radius:50%; background:${c.hex}; border:1px solid var(--border-color);"></span>
-                      <span style="font-size:0.8rem;">${c.name}</span>
+                      <span style="font-size:0.8rem;">${colorLabel(c.name)}</span>
                     </label>
                   `;
                 }).join('')}
