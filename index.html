@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>قطان | هدوم رجالي</title>
   <meta name="description" content="قطان — هدوم رجالي بقطن مصري ١٠٠٪. قصّات هادية وتفاصيل تفرق، وتوصيل لكل المحافظات.">
-  <meta name="theme-color" content="#f2efe7">
+  <meta name="theme-color" content="#0b0b0a">
   <meta property="og:title" content="قطان | هدوم رجالي">
   <meta property="og:description" content="هدوم رجالي بقطن مصري ١٠٠٪. قصّات هادية وتفاصيل تفرق.">
   <meta property="og:type" content="website">
@@ -19,7 +19,7 @@
   <link rel="stylesheet" href="style.css">
 
   <style>
-    html { background: #f2efe7; }
+    html { background: #0b0b0a; }
     @keyframes spinLoader { to { transform: rotate(360deg); } }
     #pageLoader { transition: opacity 0.4s ease; }
     #pageLoader.is-hidden { opacity: 0; pointer-events: none; }
@@ -27,9 +27,11 @@
 </head>
 <body style="visibility: hidden;">
 
-<div id="pageLoader" style="position:fixed;inset:0;background:#f2efe7;z-index:99999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;">
-  <div style="width:44px;height:44px;border:2px solid #d9d2c3;border-top-color:#a9834a;border-radius:50%;animation:spinLoader 0.9s linear infinite;"></div>
-  <p style="font-family:'Amiri',serif;color:#14130f;font-weight:700;font-size:1.05rem;letter-spacing:0.02em;">قطان</p>
+<div class="noise" aria-hidden="true"></div>
+
+<div id="pageLoader" style="position:fixed;inset:0;background:#0b0b0a;z-index:99999;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;">
+  <div style="width:44px;height:44px;border:2px solid #322f2a;border-top-color:#c8a962;border-radius:50%;animation:spinLoader 0.9s linear infinite;"></div>
+  <p style="font-family:'Amiri',serif;color:#f3eee4;font-family:'Amiri',serif;font-weight:700;font-size:1.35rem;letter-spacing:0.06em;">قطان</p>
 </div>
 
 <header class="site-header" id="mainNavbar">
@@ -40,7 +42,7 @@
 
     <div class="brand" id="logoLink">
       <span class="brand-mark" id="storeName">قطان</span>
-      <span class="brand-sub">QATTAN</span>
+      <span class="brand-sub">Maison de Coton</span>
     </div>
 
     <nav class="nav-links" aria-label="التنقل الرئيسي">
@@ -70,13 +72,7 @@
       <span>قطن مصري ١٠٠٪</span><span class="dot">·</span>
       <span>قصّات هادية</span><span class="dot">·</span>
       <span>توصيل لكل المحافظات</span><span class="dot">·</span>
-      <span>استبدال خلال ١٤ يوم</span><span class="dot">·</span>
-      <span>الدفع عند الاستلام</span><span class="dot">·</span>
-      <span>قطن مصري ١٠٠٪</span><span class="dot">·</span>
-      <span>قصّات هادية</span><span class="dot">·</span>
-      <span>توصيل لكل المحافظات</span><span class="dot">·</span>
-      <span>استبدال خلال ١٤ يوم</span><span class="dot">·</span>
-      <span>الدفع عند الاستلام</span><span class="dot">·</span>
+      <span>الدفع عند الاستلام</span>
     </div>
   </div>
 </header>
@@ -87,11 +83,11 @@
 
     <section class="hero">
       <div class="hero-copy">
-        <p class="hero-eyebrow" id="heroEyebrow">المجموعة</p>
-        <h1 class="hero-title">هدوم بسيطة،<br>معمولة تعيش.</h1>
-        <p class="hero-subtitle">قطن مصري ١٠٠٪، قصّات هادية، وتفاصيل تفرق في اللبس اليومي. اختار مقاسك وإحنا نوصّلك لباب البيت.</p>
+        <p class="hero-eyebrow" id="heroEyebrow">المجموعة الأولى — ٢٠٢٦</p>
+        <h1 class="hero-title">الهدوء<br>هو الرفاهية</h1>
+        <p class="hero-subtitle">قطن مصري ١٠٠٪، يُقص ويُخاط على مهل. قطع قليلة، بلا زحمة، تعيش سنين.</p>
         <div class="hero-actions">
-          <button class="btn-primary" id="heroShopBtn">اتفرج على المجموعة</button>
+          <button class="btn-primary" id="heroShopBtn">تفرّج على المجموعة</button>
           <button class="btn-outline" id="heroNewBtn">وصل حديثاً</button>
         </div>
         <dl class="hero-facts">
@@ -107,11 +103,11 @@
       </figure>
     </section>
 
-    <section class="section">
+    <section class="section reveal">
       <header class="section-head">
         <div>
-          <span class="section-index">٠١</span>
-          <h2 class="section-title">وصل حديثاً</h2>
+          <span class="section-index">٠١ — مختارات</span>
+          <h2 class="section-title">القطع المختارة</h2>
         </div>
         <a href="#" class="section-link" data-page="new">كل الجديد <i class="fas fa-arrow-left"></i></a>
       </header>
@@ -141,7 +137,7 @@
       </div>
     </section>
 
-    <section class="section">
+    <section class="section reveal">
       <header class="section-head">
         <div>
           <span class="section-index">٠٢</span>
@@ -151,11 +147,16 @@
       </header>
       <div id="itemsContainer" class="products-grid"></div>
     </section>
+
+    <section class="quote-block reveal">
+      <p>قطعة واحدة تكفي، لو اتعملت صح.</p>
+      <span>قطان — بيت قطن مصري</span>
+    </section>
   </div>
 
   <div id="newPage" class="page">
     <header class="page-head">
-      <span class="section-index">٠١</span>
+      <span class="section-index">٠١ — مختارات</span>
       <h1 class="page-title">وصل حديثاً</h1>
       <p class="page-subtitle">آخر اللي دخل المتجر، بمقاسات كاملة.</p>
     </header>
@@ -164,7 +165,7 @@
 
   <div id="offersPage" class="page">
     <header class="page-head">
-      <span class="section-index">٠٢</span>
+      <span class="section-index">٠٢ — باقات</span>
       <h1 class="page-title">العروض</h1>
       <p class="page-subtitle">باقات بمقاسات مختارة، بسعر أقل من المجموع.</p>
     </header>
@@ -173,7 +174,7 @@
 
   <div id="favoritesPage" class="page">
     <header class="page-head">
-      <span class="section-index">٠٣</span>
+      <span class="section-index">٠٣ — محفوظات</span>
       <h1 class="page-title">المفضلة</h1>
       <p class="page-subtitle">القطع اللي حفظتها لوقت تاني.</p>
     </header>
@@ -182,7 +183,7 @@
 
   <div id="ordersPage" class="page">
     <header class="page-head">
-      <span class="section-index">٠٤</span>
+      <span class="section-index">٠٤ — حسابك</span>
       <h1 class="page-title">طلباتي</h1>
       <p class="page-subtitle">تابع حالة الطلبات اللي عملتها من الجهاز ده.</p>
     </header>
@@ -340,6 +341,23 @@
       if (loader) loader.remove();
     }
   }, 6000);
+
+  // Scroll reveals (presentation only).
+  (function () {
+    try {
+      var els = document.querySelectorAll('.reveal');
+      if (!('IntersectionObserver' in window)) {
+        els.forEach(function (el) { el.classList.add('is-in'); });
+        return;
+      }
+      var io = new IntersectionObserver(function (entries) {
+        entries.forEach(function (e) {
+          if (e.isIntersecting) { e.target.classList.add('is-in'); io.unobserve(e.target); }
+        });
+      }, { rootMargin: '0px 0px -10% 0px', threshold: 0.06 });
+      els.forEach(function (el) { io.observe(el); });
+    } catch (err) {}
+  })();
 </script>
 </body>
 </html>
