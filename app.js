@@ -274,11 +274,12 @@
     var host = $("#app-header");
     if (!host) return;
     var b = S.brand;
+    var announceHost = $("#app-announce");
+    if (announceHost) announceHost.innerHTML = '<div class="announce"><p>' + esc(b.announcement) + "</p></div>";
     var logo = b.logo
       ? '<img src="' + esc(b.logo) + '" alt="' + esc(b.name) + '">'
       : '<span class="wordmark__ar">' + esc(b.name) + '</span><span class="wordmark__lat">' + esc(b.latin) + "</span>";
     host.innerHTML = '' +
-      '<div class="announce"><p>' + esc(b.announcement) + "</p></div>" +
       '<header class="site-header" id="site-header">' +
         '<div class="container header__inner">' +
           '<a class="wordmark" href="index.html" aria-label="' + esc(b.name) + '">' + logo + "</a>" +
@@ -754,10 +755,13 @@
         openDrawer("cart");
       });
       var buy = $(".buy");
-      if ("IntersectionObserver" in window && buy) {
-        new IntersectionObserver(function (entries) {
-          entries.forEach(function (en) { bar.classList.toggle("is-visible", !en.isIntersecting); });
-        }, { threshold: 0 }).observe(buy);
+      if (buy) {
+        var syncBar = function () {
+          bar.classList.toggle("is-visible", buy.getBoundingClientRect().bottom < 40);
+        };
+        window.addEventListener("scroll", syncBar, { passive: true });
+        window.addEventListener("resize", syncBar);
+        syncBar();
       }
     }
   }

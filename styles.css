@@ -80,6 +80,7 @@ p { text-wrap: pretty; }
 
 .container { width: 100%; max-width: 1200px; margin-inline: auto; padding-inline: var(--gutter); }
 
+
 /* ---------------------------------- 3. عناصر مشتركة --------------------- */
 .eyebrow {
   font-family: var(--font-kufi);
@@ -142,11 +143,16 @@ p { text-wrap: pretty; }
 .announce p { opacity: .92; }
 
 /* ---------------------------------- 5. الهيدر ---------------------------- */
-.site-header {
+/* الحاوية اللي بيتولد جواها الهيدر هي اللي بتلزق في أعلى الشاشة،
+   عشان الـ sticky محتاج أب أطول منه */
+#app-header {
   position: sticky;
   top: 0;
   z-index: 60;
-  background: color-mix(in srgb, var(--paper) 88%, transparent);
+}
+.site-header {
+  position: relative;
+  background: var(--paper);
   backdrop-filter: saturate(1.2) blur(12px);
   -webkit-backdrop-filter: saturate(1.2) blur(12px);
   border-bottom: 1px solid transparent;
@@ -671,6 +677,10 @@ p { text-wrap: pretty; }
   margin-top: 18px;
   max-height: 220px;
   overflow: auto;
+}
+
+@media (max-width: 639px) {
+  body[data-page="product"] { padding-bottom: 84px; }
 }
 
 /* ---------------------------------- 19. تنبيه -------------------------- */
