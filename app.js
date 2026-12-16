@@ -401,7 +401,7 @@
     tts.paused = false;
     tts.status = '';
     if (tts.audio) {
-      try { tts.audio.pause(); } catch (e) { /* ignore */ }
+      try { tts.audio.onended = null; tts.audio.ontimeupdate = null; tts.audio.pause(); } catch (e) { /* ignore */ }
       try { tts.audio.removeAttribute('src'); } catch (e) { /* ignore */ }
     }
     if (tts.url) { URL.revokeObjectURL(tts.url); tts.url = null; }
@@ -415,10 +415,10 @@
     return !!(settings.key && settings.voiceEngine !== 'device' && !tts.disabled);
   }
 
-  function ttsStart(list, kind, fromIdx) {
-    if (!list || !list.length) { toast('مفيش نص يتقرا هنا.'); return; }
+  function ttsStart(chunks, kind, fromIdx) {
+    if (!chunks || !chunks.length) { toast('مفيش نص يتقرا هنا.'); return; }
     ttsStop(true);
-    tts.list = list;
+    tts.list = chunks;
     tts.kind = kind;
     tts.i = fromIdx || 0;
     tts.playing = true;
@@ -431,13 +431,65 @@
         tts.warned = true;
         toast('مفيش صوت عربي على الجهاز — هيتقرا بالصوت الافتراضي.');
       }
-      speakCurrent();
+      speakChunkDevice();
     } else {
       playGemini();
     }
   }
 
-  // ---------- Gemini TTS: real neural Arabic voice, cached in the browser ----------
+  // ---------- quota bookkeeping (honest, session only) ----------
+  var quota = { audio: 0, text: 0, last: null, resetLabel: '' };
+
+  function bumpQuota(kind) {
+    quota[kind]++;
+    renderQuotaNote();
+  }
+
+  function parseQuotaError(data) {
+    try {
+      var details = (data && data.error && data.error.details) || [];
+      for (var i = 0; i < details.length; i++) {
+        var d = details[i];
+        var v = (d.violations && d.violations[0]) || null;
+        if (v) return { id: v.quotaId || '', value: v.quotaValue || '', metric: v.quotaMetric || '' };
+      }
+    } catch (e) { /* ignore */ }
+    return null;
+  }
+
+  function nextResetLabel() {
+    try {
+      var fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit', hour12: false });
+      var d = new Date();
+      d.setMinutes(0, 0, 0);
+      for (var i = 0; i < 48; i++) {
+        d = new Date(d.getTime() + 3600000);
+        var parts = fmt.formatToParts(d);
+        var hour = '';
+        for (var j = 0; j < parts.length; j++) if (parts[j].type === 'hour') hour = parts[j].value;
+        if (hour === '00' || hour === '24') {
+          return d.toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' }) +
+            ' بتوقيت القاهرة';
+        }
+      }
+    } catch (e) { /* ignore */ }
+    return '١٠ الصبح بتوقيت القاهرة';
+  }
+
+  function renderQuotaNote() {
+    var el = $('#quota-note');
+    if (!el) return;
+    if (!quota.audio && !quota.text) {
+      el.textContent = 'لسه مفيش طلبات في الجلسة دي.';
+      return;
+    }
+    var txt = 'الجلسة دي: ' + quota.audio + ' طلب صوت' + (quota.text ? (' و' + quota.text + ' طلب شرح') : '') + '.';
+    if (quota.last) txt += ' آخر حد وصلته من جوجل: ' + (quota.last.value || '؟') + ' (' + (quota.last.id || quota.last.metric || 'حصة') + ').';
+    txt += ' لو الحد خلص، القراءة بتكمل بصوت الجهاز من نفس المكان، والعداد بيرجع ' + (quota.resetLabel || nextResetLabel()) + '.';
+    el.textContent = txt;
+  }
+
+  // ---------- Gemini TTS: one request per paragraph, cached in the browser ----------
   var TTS_CACHE_DB = 'midad-audio';
 
   function idbOpen() {
@@ -559,6 +611,7 @@
         }
       });
     }).then(function (r) {
+      bumpQuota('audio');
       var audio = extractAudio(r.data);
       if (!audio) throw new Error('مفيش صوت في الرد.');
       return audioBlob(audio);
@@ -587,32 +640,60 @@
     getAudio(tts.list[idx].text).catch(function () { /* ignore */ });
   }
 
-  function markCurrent(item) {
-    clearHighlight();
-    if (item.el) {
-      item.el.classList.add('is-speaking');
-      var r = item.el.getBoundingClientRect();
-      if (r.top < 80 || r.bottom > window.innerHeight - 110) item.el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  // ---------- highlight: exact paragraph, sentence estimated from audio duration ----------
+  function highlightSentence(chunk, i) {
+    if (!chunk || !chunk.sentences || !chunk.sentences[i]) return;
+    if (chunk.active === i) return;
+    chunk.active = i;
+    var els = document.querySelectorAll('.is-speaking');
+    for (var k = 0; k < els.length; k++) els[k].classList.remove('is-speaking');
+    chunk.sentences[i].el.classList.add('is-speaking');
+    var r = chunk.sentences[i].el.getBoundingClientRect();
+    if (r.top < 80 || r.bottom > window.innerHeight - 110) chunk.sentences[i].el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  }
+
+  function syncByTime(chunk, audio) {
+    var sents = chunk.sentences || [];
+    if (sents.length < 2) return;
+    var total = 0;
+    for (var i = 0; i < sents.length; i++) total += sents[i].text.length;
+    if (!total) return;
+    var bounds = [];
+    var acc = 0;
+    for (var j = 0; j < sents.length; j++) {
+      bounds.push(acc / total);
+      acc += sents[j].text.length;
     }
-    updatePlayer();
+    var update = function () {
+      var d = audio.duration;
+      if (!d || !isFinite(d) || d <= 0) return;
+      var f = Math.min(0.999, Math.max(0, audio.currentTime / d));
+      var idx = 0;
+      for (var k = 0; k < bounds.length; k++) if (f >= bounds[k]) idx = k;
+      highlightSentence(chunk, idx);
+    };
+    audio.ontimeupdate = update;
+    audio.onloadedmetadata = update;
+    update();
   }
 
   function playGemini() {
     if (!tts.playing) return;
     var gen = tts.gen;
-    var item = tts.list[tts.i];
-    if (!item) {
+    var chunk = tts.list[tts.i];
+    if (!chunk) {
       tts.playing = false;
       tts.status = '';
       clearHighlight();
       updatePlayer();
-      toast('خلص.');
+      if (!tts.lastNoticeAt || Date.now() - tts.lastNoticeAt > 5000) toast('خلص.');
       return;
     }
-    markCurrent(item);
+    chunk.active = -1;
+    highlightSentence(chunk, 0);
     tts.status = 'بجهّز الصوت…';
     updatePlayer();
-    getAudio(item.text).then(function (blob) {
+    getAudio(chunk.text).then(function (blob) {
       if (gen !== tts.gen || !tts.playing) return;
       var url = URL.createObjectURL(blob);
       var audio = tts.audio || new Audio();
@@ -621,6 +702,7 @@
       tts.url = url;
       audio.src = url;
       audio.playbackRate = Number(settings.rate) || 1;
+      syncByTime(chunk, audio);
       audio.onended = function () {
         if (gen !== tts.gen) return;
         tts.i++;
@@ -635,8 +717,49 @@
       }).catch(function () { fallbackToDevice('المتصفح منع تشغيل الصوت، دوس تشغيل تاني.'); });
     }).catch(function (err) {
       if (gen !== tts.gen) return;
+      if (err && err.quota) { quota.last = err.quota; renderQuotaNote(); }
       fallbackToDevice(audioErrorMessage(err));
     });
+  }
+
+  function speakChunkDevice() {
+    var gen = tts.gen;
+    if (!tts.playing) return;
+    var chunk = tts.list[tts.i];
+    if (!chunk) {
+      ttsStop(true);
+      if (!tts.lastNoticeAt || Date.now() - tts.lastNoticeAt > 5000) toast('خلص الدرس.');
+      return;
+    }
+    chunk.active = -1;
+    highlightSentence(chunk, 0);
+    tts.status = '';
+    updatePlayer();
+    var u = new SpeechSynthesisUtterance(chunk.text);
+    if (tts.voice) { u.voice = tts.voice; u.lang = tts.voice.lang; }
+    else u.lang = countArabic(chunk.text) > countLatin(chunk.text) ? 'ar-EG' : 'en-US';
+    u.rate = Number(settings.rate) || 1;
+    u.onboundary = function (e) {
+      if (gen !== tts.gen || !chunk.sentences || chunk.sentences.length < 2) return;
+      if (typeof e.charIndex !== 'number') return;
+      var acc = 0;
+      for (var i = 0; i < chunk.sentences.length; i++) {
+        acc += chunk.sentences[i].text.length + 1;
+        if (e.charIndex < acc) { highlightSentence(chunk, i); return; }
+      }
+    };
+    u.onend = function () {
+      if (gen !== tts.gen) return;
+      tts.i++;
+      speakChunkDevice();
+    };
+    u.onerror = function (e) {
+      if (gen !== tts.gen) return;
+      if (e && (e.error === 'interrupted' || e.error === 'canceled')) return;
+      tts.i++;
+      speakChunkDevice();
+    };
+    window.speechSynthesis.speak(u);
   }
 
   function audioErrorMessage(err) {
@@ -657,43 +780,7 @@
     }
     if (!tts.playing) return;
     tts.voice = pickVoice();
-    speakCurrent();
-  }
-
-  function speakCurrent() {
-    var gen = tts.gen;
-    if (!tts.playing) return;
-    var item = tts.list[tts.i];
-    if (!item) {
-      ttsStop(true);
-      if (!tts.lastNoticeAt || Date.now() - tts.lastNoticeAt > 5000) toast('خلص الدرس.');
-      return;
-    }
-    markCurrent(item);
-    tts.status = '';
-    var chunks = chunkText(item.text, 220);
-    speakChunks(chunks, 0, gen);
-  }
-
-  function speakChunks(chunks, j, gen) {
-    if (gen !== tts.gen || !tts.playing) return;
-    if (j >= chunks.length) {
-      tts.i++;
-      speakCurrent();
-      return;
-    }
-    var u = new SpeechSynthesisUtterance(chunks[j]);
-    if (tts.voice) { u.voice = tts.voice; u.lang = tts.voice.lang; }
-    else u.lang = countArabic(chunks[j]) > countLatin(chunks[j]) ? 'ar-EG' : 'en-US';
-    u.rate = Number(settings.rate) || 1;
-    u.pitch = 1;
-    u.onend = function () { if (gen === tts.gen) speakChunks(chunks, j + 1, gen); };
-    u.onerror = function (e) {
-      if (gen !== tts.gen) return;
-      if (e && (e.error === 'interrupted' || e.error === 'canceled')) return;
-      speakChunks(chunks, j + 1, gen);
-    };
-    window.speechSynthesis.speak(u);
+    speakChunkDevice();
   }
 
   function updatePlayer() {
@@ -715,7 +802,7 @@
 
   // ================================================================== STATE
 
-  var state = { doc: null, section: null, explain: {}, sentences: [], explainList: [] };
+  var state = { doc: null, section: null, explain: {}, sentences: [], chunks: [], explainList: [], explainChunks: [] };
 
   function openDoc(doc, keepSectionId) {
     state.doc = doc;
@@ -827,9 +914,10 @@
     var body = $('#reader-body');
     body.innerHTML = '';
     state.sentences = [];
+    state.chunks = [];
     var paras = paragraphsOf(state.doc, sec);
     if (!paras.length) {
-      body.innerHTML = '<p class="empty">مفيش نص مستخرج من الدرس ده. لو الملف مصوّر، الصق النص من الشاشة الأولى.</p>';
+      body.innerHTML = '<p class="empty">مفيش نص مستخرج من الدرس ده. لو الملف مصور، الصق النص من الشاشة الأولى.</p>';
       return;
     }
     var idx = 0;
@@ -844,21 +932,27 @@
       }
       var el = document.createElement('p');
       var sents = splitSentences(para.text);
-      for (var s = 0; s < sents.length; s++) {
+      var chunk = { el: el, text: para.text, sentences: [], kind: 'text', active: -1 };
+      for (var t = 0; t < sents.length; t++) {
         var span = document.createElement('span');
         span.className = 'sent';
-        span.textContent = sents[s];
+        span.textContent = sents[t];
         span.dataset.i = String(idx);
-        (function (i) {
+        span.dataset.chunk = String(state.chunks.length);
+        (function (ci) {
           span.addEventListener('click', function () {
-            if (tts.kind === 'text' && tts.list === state.sentences) ttsStart(state.sentences, 'text', i);
+            if (tts.playing || tts.paused) ttsStop(false);
+            ttsStart(state.chunks, 'text', ci);
           });
-        })(idx);
+        })(state.chunks.length);
         el.appendChild(span);
         el.appendChild(document.createTextNode(' '));
-        state.sentences.push({ text: sents[s], el: span });
+        var item = { text: sents[t], el: span };
+        chunk.sentences.push(item);
+        state.sentences.push(item);
         idx++;
       }
+      if (chunk.sentences.length) state.chunks.push(chunk);
       body.appendChild(el);
     }
   }
@@ -1024,6 +1118,7 @@
           var err = new Error(apiError(res.status, data));
           err.status = res.status;
           err.retryLegacy = (res.status === 400 || res.status === 404);
+          if (res.status === 429) err.quota = parseQuotaError(data);
           throw err;
         }
         return { data: data };
@@ -1033,6 +1128,7 @@
 
   function callApi(prompt, system) {
     var model = settings.model || 'gemini-4-hydrogen';
+    bumpQuota('text');
     return postJson(API_URL, {
       model: model,
       input: prompt,
@@ -1088,6 +1184,7 @@
     box.innerHTML = '';
     copy.classList.add('hidden');
     state.explainList = [];
+    state.explainChunks = [];
     if (!sec) { box.innerHTML = '<p class="empty">اختار درس الأول.</p>'; return; }
 
     var entry = state.explain[sec.id];
@@ -1141,6 +1238,7 @@
       h.textContent = d.title;
       box.appendChild(h);
       state.explainList.push({ text: d.title, el: h });
+      state.explainChunks.push({ el: h, text: d.title, sentences: [{ text: d.title, el: h }], kind: 'explain', active: -1 });
     }
     if (Array.isArray(d.key_points) && d.key_points.length) {
       var block = document.createElement('div');
@@ -1153,6 +1251,7 @@
         li.textContent = p;
         ul.appendChild(li);
         state.explainList.push({ text: p, el: li });
+        state.explainChunks.push({ el: li, text: p, sentences: [{ text: p, el: li }], kind: 'explain', active: -1 });
       });
       block.appendChild(ul);
       box.appendChild(block);
@@ -1166,6 +1265,7 @@
       String(d.explanation).split(/\n{2,}/).forEach(function (para) {
         var p = document.createElement('p');
         var sents = splitSentences(para.replace(/\s*\n\s*/g, ' '));
+        var chunk = { el: p, text: para.replace(/\s*\n\s*/g, ' '), sentences: [], kind: 'explain', active: -1 };
         sents.forEach(function (s) {
           var sp = document.createElement('span');
           sp.className = 'sent';
@@ -1173,8 +1273,9 @@
           p.appendChild(sp);
           p.appendChild(document.createTextNode(' '));
           state.explainList.push({ text: s, el: sp });
+          chunk.sentences.push({ text: s, el: sp });
         });
-        if (sents.length) wrap.appendChild(p);
+        if (sents.length) { wrap.appendChild(p); state.explainChunks.push(chunk); }
       });
       blk.appendChild(wrap);
       box.appendChild(blk);
@@ -1196,7 +1297,9 @@
         row.appendChild(dt);
         row.appendChild(dd);
         dl.appendChild(row);
-        state.explainList.push({ text: t.term + ': ' + (t.definition || ''), el: row });
+        var termText = t.term + ': ' + (t.definition || '');
+        state.explainList.push({ text: termText, el: row });
+        state.explainChunks.push({ el: row, text: termText, sentences: [{ text: termText, el: row }], kind: 'explain', active: -1 });
       });
       tb.appendChild(dl);
       box.appendChild(tb);
@@ -1237,6 +1340,8 @@
     var eng = settings.voiceEngine === 'device' ? 'device' : 'gemini';
     document.getElementById(eng === 'gemini' ? 'eng-gemini' : 'eng-device').checked = true;
     updateEngineNote();
+    quota.resetLabel = nextResetLabel();
+    renderQuotaNote();
     idbCount().then(function (n) {
       $('#audio-cache-note').textContent = n ? (n + ' جملة صوت محفوظة على الجهاز، مش هتتكلف طلبات تاني.') : 'مفيش أصوات محفوظة لسه.';
     });
@@ -1412,9 +1517,9 @@
         updatePlayer();
         return;
       }
-      var isExplain = currentPaneName() === 'explain' && state.explainList.length;
-      if (isExplain) ttsStart(state.explainList, 'explain', 0);
-      else ttsStart(state.sentences, 'text', 0);
+      var isExplain = currentPaneName() === 'explain' && state.explainChunks.length;
+      if (isExplain) ttsStart(state.explainChunks, 'explain', 0);
+      else ttsStart(state.chunks, 'text', 0);
     });
     $('#btn-stop').addEventListener('click', function () { ttsStop(false); updatePlayer(); });
     $('#rate').addEventListener('change', function () {
@@ -1461,7 +1566,7 @@
         toast('العينة دي بصوت الجهاز — صوت Gemini محتاج المفتاح.');
         settings.voiceEngine = 'device';
       }
-      ttsStart([{ text: 'الخلية هي أصغر وحدة تركيبية ووظيفية في جسم الكائن الحي.', el: null }], 'sample', 0);
+      ttsStart([{ text: 'الخلية هي أصغر وحدة تركيبية ووظيفية في جسم الكائن الحي. وكل خلية جواها نواة فيها المادة الوراثية.', el: null, sentences: [], active: -1 }], 'sample', 0);
       settings.voiceEngine = wasEngine;
     });
     $('#btn-clear-audio').addEventListener('click', function () {
