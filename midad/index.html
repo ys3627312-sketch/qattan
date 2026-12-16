@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مِداد — ارفع مادتك واسمع شرحها</title>
+<meta name="description" content="ارفع ملف المادة PDF، اختار الدرس، وخد شرح مكتوب ومقروء بصوت، والجملة اللي بتتقرا بتتعلّم في النص.">
+<meta name="theme-color" content="#faf7f1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;500;600;700&family=Noto+Naskh+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="appbar">
+  <div class="brand">
+    <span class="brand-mark" aria-hidden="true">م</span>
+    <span class="brand-name">مِداد</span>
+  </div>
+  <div class="appbar-actions">
+    <button type="button" class="btn btn-ghost" id="btn-settings">الإعدادات</button>
+  </div>
+</header>
+
+<main id="app">
+
+  <!-- ============ screen: upload ============ -->
+  <section class="screen" id="screen-upload">
+    <div class="hero">
+      <h1>ارفع مادتك، اختار الدرس، واسمع شرحه.</h1>
+      <p class="hero-sub">PDF بيتحوّل لنص جوه متصفحك، بيتقسّم دروس، ويجيلك شرح مكتوب ومقروء بصوت والجملة اللي بتتقرا بتتعلّم في النص.</p>
+    </div>
+
+    <label class="drop" id="drop" for="file">
+      <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+      <span class="drop-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+      </span>
+      <span class="drop-title">اسحب ملف الـ PDF هنا</span>
+      <span class="drop-sub">أو دوس لاختيار ملف · عربي أو إنجليزي</span>
+    </label>
+
+    <p class="privacy">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z"/></svg>
+      الملف مش بيترفع على أي سيرفر. كل الاستخراج بيحصل في المتصفح.
+    </p>
+
+    <div class="progress hidden" id="progress">
+      <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+      <span class="progress-text" id="progress-text">بستخرج النص…</span>
+    </div>
+
+    <div class="resume hidden" id="resume">
+      <div>
+        <strong id="resume-name">—</strong>
+        <span class="muted" id="resume-meta">—</span>
+      </div>
+      <button type="button" class="btn btn-soft" id="btn-resume">افتحه تاني</button>
+    </div>
+
+    <details class="paste">
+      <summary>الملف مصوّر (سكانر) والنص مش بيطلع؟ الصق النص بنفسك</summary>
+      <p class="muted small">انسخ نص الدرس من أي مكان والصقه هنا، وهيتقسم ويتقرا بالصوت زي العادي.</p>
+      <textarea id="paste-text" rows="7" placeholder="الصق نص المادة هنا…"></textarea>
+      <div class="row">
+        <button type="button" class="btn btn-primary" id="btn-paste">اقسم النص</button>
+        <label class="inline-field">
+          <span>اسم المادة</span>
+          <input type="text" id="paste-title" placeholder="مثلاً: محاضرة ٣ — الأحماض">
+        </label>
+      </div>
+    </details>
+  </section>
+
+  <!-- ============ screen: work ============ -->
+  <section class="screen hidden" id="screen-work">
+
+    <div class="docbar">
+      <div class="docbar-info">
+        <strong id="doc-name">—</strong>
+        <span class="muted small" id="doc-meta">—</span>
+      </div>
+      <button type="button" class="btn btn-ghost" id="btn-newfile">ملف تاني</button>
+    </div>
+
+    <nav class="tabs" id="tabs" role="tablist">
+      <button type="button" role="tab" data-pane="lessons" class="tab">الدروس</button>
+      <button type="button" role="tab" data-pane="reader" class="tab is-active">النص</button>
+      <button type="button" role="tab" data-pane="explain" class="tab">الشرح</button>
+    </nav>
+
+    <div class="work">
+
+      <!-- lessons -->
+      <aside class="pane pane-lessons" id="pane-lessons" data-pane="lessons">
+        <div class="pane-head">
+          <h2>الدروس</h2>
+          <span class="count" id="lesson-count">—</span>
+        </div>
+
+        <label class="search">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="search" id="search" placeholder="دوّر بكلمة في المادة…" autocomplete="off">
+        </label>
+        <div class="search-results hidden" id="search-results"></div>
+
+        <div class="range-box">
+          <span class="small muted">اعمل درس من صفحات معيّنة</span>
+          <div class="range-row">
+            <input type="number" id="range-from" min="1" placeholder="من" inputmode="numeric">
+            <span class="muted">—</span>
+            <input type="number" id="range-to" min="1" placeholder="إلى" inputmode="numeric">
+            <button type="button" class="btn btn-soft" id="btn-range">اعمله</button>
+          </div>
+        </div>
+
+        <ol class="lesson-list" id="lesson-list"></ol>
+      </aside>
+
+      <!-- reader -->
+      <section class="pane pane-reader" id="pane-reader" data-pane="reader">
+        <div class="pane-head reader-head">
+          <div>
+            <h2 id="section-title">اختار درس</h2>
+            <span class="muted small" id="section-meta"></span>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-explain">اشرحلي الدرس</button>
+        </div>
+        <article class="prose" id="reader-body">
+          <p class="empty">اختار درس من اللستة، أو ارفع ملف جديد.</p>
+        </article>
+      </section>
+
+      <!-- explanation -->
+      <section class="pane pane-explain" id="pane-explain" data-pane="explain">
+        <div class="pane-head">
+          <h2>الشرح</h2>
+          <button type="button" class="btn btn-ghost small hidden" id="btn-copy">انسخ</button>
+        </div>
+        <div id="explain-body">
+          <p class="empty">اختار درس واضغط «اشرحلي الدرس».</p>
+        </div>
+      </section>
+
+    </div>
+
+    <div class="player" id="player">
+      <button type="button" class="player-main" id="btn-play" aria-label="شغّل">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" id="icon-play"><path d="M8 5.5v13l11-6.5z"/></svg>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true" id="icon-pause" class="hidden"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg>
+      </button>
+      <button type="button" class="player-btn" id="btn-stop" aria-label="وقف">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+      </button>
+      <div class="player-label">
+        <span id="player-state">جاهز</span>
+        <span class="muted small" id="player-what">النص</span>
+      </div>
+      <div class="player-controls">
+        <label class="mini">
+          <span>السرعة</span>
+          <select id="rate">
+            <option value="0.75">أبطأ</option>
+            <option value="0.9">هادي</option>
+            <option value="1" selected>عادي</option>
+            <option value="1.15">أسرع شوية</option>
+            <option value="1.35">سريع</option>
+          </select>
+        </label>
+        <label class="mini mini-voice">
+          <span>الصوت</span>
+          <select id="voice"><option value="">افتراضي</option></select>
+        </label>
+      </div>
+    </div>
+
+  </section>
+</main>
+
+<!-- settings -->
+<dialog id="settings" class="dialog">
+  <form method="dialog" class="dialog-inner">
+    <div class="dialog-head">
+      <h2>الإعدادات</h2>
+      <button class="btn btn-ghost small" value="close" aria-label="اقفل">اقفل</button>
+    </div>
+
+    <div class="field">
+      <label for="api-key">مفتاح Gemini</label>
+      <input type="password" id="api-key" placeholder="AIza…" autocomplete="off" spellcheck="false">
+      <p class="muted small">
+        بيتخزن في المتصفح ده بس (localStorage)، ومش بيتبعت لأي سيرفر غير جوجل.
+        تجيبه من <a href="https://aistudio.google.com/app/apikey" target="_blank" rel="noopener">aistudio.google.com/app/apikey</a> — دوس «Create API key»، اختار مشروع، وانسه.
+        الطبقة المجانية كفاية للاستخدام العادي.
+      </p>
+      <div class="row">
+        <button type="button" class="btn btn-soft small" id="btn-clear-key">امسح المفتاح</button>
+        <span class="muted small" id="key-state">مفيش مفتاح محفوظ</span>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="model">الموديل</label>
+      <select id="model">
+        <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (مجاني ومتوازن)</option>
+        <option value="gemini-3.8-flash">Gemini 3.8 Flash (أقوى)</option>
+        <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash-Lite (أسرع وأخف)</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="lang">لغة الشرح</label>
+      <select id="lang">
+        <option value="auto">زي لغة المادة</option>
+        <option value="ar">عربي دايماً</option>
+      </select>
+    </div>
+
+    <div class="dialog-foot">
+      <button class="btn btn-primary" id="btn-save-settings" value="close">حفظ</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast hidden" id="toast"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
