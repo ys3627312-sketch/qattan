@@ -744,23 +744,57 @@
     return 'حصل خطأ (' + status + '). ' + msg;
   }
 
-  function callApi(prompt, system) {
-    var body = {
-      model: settings.model || 'gemini-4-hydrogen',
-      input: prompt,
-      system_instruction: system,
-      generation_config: { max_output_tokens: 2600, thinking_level: 'low' },
-      response_format: { type: 'text', mime_type: 'application/json', schema: SCHEMA },
-      store: false
-    };
-    return fetch(API_URL, {
+  function legacySchema(s) {
+    if (Array.isArray(s)) return s.map(legacySchema);
+    if (s && typeof s === 'object') {
+      var o = {};
+      for (var k in s) {
+        if (k === 'type' && typeof s[k] === 'string') o[k] = s[k].toUpperCase();
+        else if (k === 'properties') {
+          o[k] = {};
+          for (var p in s[k]) o[k][p] = legacySchema(s[k][p]);
+        } else if (k === 'items') o[k] = legacySchema(s[k]);
+        else o[k] = s[k];
+      }
+      return o;
+    }
+    return s;
+  }
+
+  function postJson(url, body) {
+    return fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.key },
       body: JSON.stringify(body)
     }).then(function (res) {
       return res.json().catch(function () { return null; }).then(function (data) {
-        if (!res.ok) throw new Error(apiError(res.status, data));
+        if (!res.ok) {
+          var err = new Error(apiError(res.status, data));
+          err.status = res.status;
+          err.retryLegacy = (res.status === 400 || res.status === 404);
+          throw err;
+        }
         return { data: data };
+      });
+    });
+  }
+
+  function callApi(prompt, system) {
+    var model = settings.model || 'gemini-4-hydrogen';
+    return postJson(API_URL, {
+      model: model,
+      input: prompt,
+      system_instruction: system,
+      generation_config: { max_output_tokens: 2600, thinking_level: 'low' },
+      response_format: { type: 'text', mime_type: 'application/json', schema: SCHEMA },
+      store: false
+    }).catch(function (err) {
+      if (!err || !err.retryLegacy) throw err;
+      // older projects still answer on the classic endpoint
+      return postJson('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        systemInstruction: { parts: [{ text: system }] },
+        generationConfig: { maxOutputTokens: 2600, responseMimeType: 'application/json', responseSchema: legacySchema(SCHEMA) }
       });
     });
   }
