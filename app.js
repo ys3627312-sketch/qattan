@@ -981,60 +981,75 @@
     if (!host) return;
     var branches = (data && data.branches ? data.branches : []).slice(0, 6);
     if (!branches.length) { host.innerHTML = '<p class="err">الخريطة رجعت فاضية. جرّب تاني.</p>'; return; }
-    var W = 1000, H = 780, cx = W / 2, cy = H / 2;
+    var W = 720, pad = 16, gap = 14;
     var palette = ['#1f6f5c', '#b4552d', '#3c6e9c', '#7a5aa8', '#2f7d3c', '#a8455e'];
+    var nodes = [];
+    var y = pad;
+    var rootLines = wrapText(data.title || 'الموضوع', 18);
+    var rootH = rootLines.length * 26 + 18;
+    var rootNode = { kind: 'root', right: W - pad, w: Math.min(360, Math.max(180, maxLen(rootLines) * 15 + 40)), y: y, h: rootH, lines: rootLines, color: '#221f1b' };
+    nodes.push(rootNode);
+    y += rootH + 24;
+    var branchNodes = [];
+    for (var b = 0; b < branches.length; b++) {
+      var color = palette[b % palette.length];
+      var bl = wrapText(branches[b].label, 16);
+      var bh = bl.length * 22 + 14;
+      var bn = { kind: 'branch', right: W - pad - 46, w: Math.min(300, Math.max(140, maxLen(bl) * 13 + 34)), y: y, h: bh, lines: bl, color: color, parent: rootNode };
+      nodes.push(bn);
+      branchNodes.push(bn);
+      y += bh + 10;
+      var kids = (branches[b].children || []).slice(0, 5);
+      for (var k = 0; k < kids.length; k++) {
+        var kl = wrapText(kids[k], 22);
+        var kh = kl.length * 20 + 12;
+        var kn = { kind: 'leaf', right: W - pad - 92, w: Math.min(300, Math.max(120, maxLen(kl) * 11.5 + 30)), y: y, h: kh, lines: kl, color: color, parent: bn };
+        nodes.push(kn);
+        y += kh + 8;
+      }
+      y += gap;
+    }
+    var H = y + pad;
     var svg = [];
     svg.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" font-family="Readex Pro, Noto Naskh Arabic, sans-serif">');
     svg.push('<rect width="' + W + '" height="' + H + '" fill="#faf7f1"/>');
-    var rootR = 92;
-    var n = branches.length;
-    var branchPos = [];
-    for (var i = 0; i < n; i++) {
-      var ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
-      var r = 250;
-      branchPos.push({ x: cx + Math.cos(ang) * r * 1.15, y: cy + Math.sin(ang) * r * 0.82, ang: ang, color: palette[i % palette.length] });
+    // connectors first
+    for (var n = 0; n < nodes.length; n++) {
+      var node = nodes[n];
+      if (!node.parent) continue;
+      var p = node.parent;
+      var px = p.right - 22;
+      var py = p.y + p.h;
+      var cy = node.y + node.h / 2;
+      var cx = node.right - node.w + 8;
+      svg.push('<path d="M' + px + ' ' + py + ' L' + px + ' ' + cy + ' L' + cx + ' ' + cy + '" fill="none" stroke="' + node.color + '" stroke-opacity="0.45" stroke-width="2.5" stroke-linecap="round"/>');
     }
-    // links
-    for (var b = 0; b < n; b++) {
-      var bp = branchPos[b];
-      var mx = (cx + bp.x) / 2, my = (cy + bp.y) / 2;
-      svg.push('<path d="M' + cx + ' ' + cy + ' Q' + mx + ' ' + my + ' ' + bp.x + ' ' + bp.y + '" fill="none" stroke="' + bp.color + '" stroke-opacity="0.45" stroke-width="3"/>');
-      var kids = (branches[b].children || []).slice(0, 4);
-      for (var k = 0; k < kids.length; k++) {
-        var spread = 0.62;
-        var ka = bp.ang + (kids.length === 1 ? 0 : (-spread + (k * (2 * spread)) / (kids.length - 1)));
-        var kr = 150;
-        var kx = bp.x + Math.cos(ka) * kr, ky = bp.y + Math.sin(ka) * kr * 0.85;
-        if (kx < 60) kx = 60;
-        if (kx > W - 60) kx = W - 60;
-        if (ky < 40) ky = 40;
-        if (ky > H - 40) ky = H - 40;
-        svg.push('<line x1="' + bp.x + '" y1="' + bp.y + '" x2="' + kx + '" y2="' + ky + '" stroke="' + bp.color + '" stroke-opacity="0.3" stroke-width="2"/>');
-        var kl = wrapText(kids[k], 18);
-        var kw = Math.min(190, Math.max(96, (Math.max.apply(null, kl.map(function (x) { return x.length; })) || 10) * 9 + 26));
-        var kh = 22 + kl.length * 20;
-        svg.push('<rect x="' + (kx - kw / 2) + '" y="' + (ky - kh / 2) + '" width="' + kw + '" height="' + kh + '" rx="' + (kh / 2) + '" fill="#ffffff" stroke="' + bp.color + '" stroke-opacity="0.35"/>');
-        svg.push('<text x="' + kx + '" y="' + (ky - (kl.length - 1) * 10 + 6) + '" text-anchor="middle" direction="rtl" font-size="15" fill="#221f1b">' +
-          kl.map(function (ln, li) { return '<tspan x="' + kx + '" dy="' + (li ? 20 : 0) + '">' + escapeHtml(ln) + '</tspan>'; }).join('') + '</text>');
+    for (var m = 0; m < nodes.length; m++) {
+      var nd = nodes[m];
+      var x0 = nd.right - nd.w;
+      var rx = nd.kind === 'leaf' ? 12 : 14;
+      if (nd.kind === 'root') {
+        svg.push('<rect x="' + x0 + '" y="' + nd.y + '" width="' + nd.w + '" height="' + nd.h + '" rx="18" fill="#221f1b"/>');
+        svg.push('<text x="' + (nd.right - 18) + '" y="' + (nd.y + 26) + '" text-anchor="start" direction="rtl" font-size="21" font-weight="700" fill="#faf7f1">' +
+          nd.lines.map(function (ln, li) { return '<tspan x="' + (nd.right - 18) + '" dy="' + (li ? 26 : 0) + '">' + escapeHtml(ln) + '</tspan>'; }).join('') + '</text>');
+      } else if (nd.kind === 'branch') {
+        svg.push('<rect x="' + x0 + '" y="' + nd.y + '" width="' + nd.w + '" height="' + nd.h + '" rx="' + rx + '" fill="' + nd.color + '"/>');
+        svg.push('<text x="' + (nd.right - 14) + '" y="' + (nd.y + 21) + '" text-anchor="start" direction="rtl" font-size="17" font-weight="600" fill="#ffffff">' +
+          nd.lines.map(function (ln, li) { return '<tspan x="' + (nd.right - 14) + '" dy="' + (li ? 22 : 0) + '">' + escapeHtml(ln) + '</tspan>'; }).join('') + '</text>');
+      } else {
+        svg.push('<rect x="' + x0 + '" y="' + nd.y + '" width="' + nd.w + '" height="' + nd.h + '" rx="' + rx + '" fill="#ffffff" stroke="' + nd.color + '" stroke-opacity="0.4"/>');
+        svg.push('<text x="' + (nd.right - 12) + '" y="' + (nd.y + 19) + '" text-anchor="start" direction="rtl" font-size="15" fill="#221f1b">' +
+          nd.lines.map(function (ln, li) { return '<tspan x="' + (nd.right - 12) + '" dy="' + (li ? 20 : 0) + '">' + escapeHtml(ln) + '</tspan>'; }).join('') + '</text>');
       }
     }
-    // branches
-    for (var q = 0; q < n; q++) {
-      var p2 = branchPos[q];
-      var bl = wrapText(branches[q].label, 16);
-      var bw = Math.min(230, Math.max(120, (Math.max.apply(null, bl.map(function (x) { return x.length; })) || 10) * 11 + 34));
-      var bh = 34 + (bl.length - 1) * 24;
-      svg.push('<rect x="' + (p2.x - bw / 2) + '" y="' + (p2.y - bh / 2) + '" width="' + bw + '" height="' + bh + '" rx="16" fill="' + p2.color + '"/>');
-      svg.push('<text x="' + p2.x + '" y="' + (p2.y - (bl.length - 1) * 12 + 7) + '" text-anchor="middle" direction="rtl" font-size="18" font-weight="600" fill="#ffffff">' +
-        bl.map(function (ln, li) { return '<tspan x="' + p2.x + '" dy="' + (li ? 24 : 0) + '">' + escapeHtml(ln) + '</tspan>'; }).join('') + '</text>');
-    }
-    // root
-    var rl = wrapText(data.title || 'الموضوع', 14);
-    svg.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + rootR + '" fill="#221f1b"/>');
-    svg.push('<text x="' + cx + '" y="' + (cy - (rl.length - 1) * 13 + 8) + '" text-anchor="middle" direction="rtl" font-size="22" font-weight="700" fill="#faf7f1">' +
-      rl.map(function (ln, li) { return '<tspan x="' + cx + '" dy="' + (li ? 26 : 0) + '">' + escapeHtml(ln) + '</tspan>'; }).join('') + '</text>');
     svg.push('</svg>');
     host.innerHTML = svg.join('');
+  }
+
+  function maxLen(lines) {
+    var m = 0;
+    for (var i = 0; i < lines.length; i++) if (lines[i].length > m) m = lines[i].length;
+    return m || 8;
   }
 
   function downloadSvg(svgEl, filename) {
@@ -1044,8 +1059,12 @@
     var blob = new Blob([src], { type: 'image/svg+xml;charset=utf-8' });
     var url = URL.createObjectURL(blob);
     img.onload = function () {
+      var vb = (svgEl.getAttribute('viewBox') || '0 0 720 800').split(/\s+/);
+      var vw = parseFloat(vb[2]) || 720;
+      var vh = parseFloat(vb[3]) || 800;
       var canvas = document.createElement('canvas');
-      canvas.width = 2000; canvas.height = 1560;
+      canvas.width = Math.round(vw * 2);
+      canvas.height = Math.round(vh * 2);
       var ctx = canvas.getContext('2d');
       ctx.fillStyle = '#faf7f1';
       ctx.fillRect(0, 0, canvas.width, canvas.height);

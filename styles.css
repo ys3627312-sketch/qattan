@@ -437,7 +437,7 @@ main { padding: 0 0 132px; }
 .qa summary { cursor: pointer; font-size: 13.5px; font-weight: 500; }
 .qa p { margin: 8px 0 0; font-size: 13px; color: var(--ink-soft); line-height: 1.7; }
 .map-wrap { width: 100%; overflow-x: auto; }
-.map-wrap svg { width: 100%; height: auto; min-width: 520px; display: block; border-radius: 12px; }
+.map-wrap svg { width: 100%; height: auto; display: block; border-radius: 12px; background: var(--paper); }
 /* voice picker */
 .voice-list { display: flex; flex-direction: column; gap: 4px; max-height: 190px; overflow-y: auto; padding: 2px; }
 .voice-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 10px; border-radius: 9px; border: 1px solid transparent; cursor: pointer; font-size: 12.5px; }
