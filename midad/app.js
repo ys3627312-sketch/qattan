@@ -154,7 +154,7 @@
     return out.replace(/\s+/g, ' ').trim();
   }
 
-  function extractPdf(file, onProgress) {
+  function extractPdf(file, onProgress, pageLimit) {
     if (!window.pdfjsLib) {
       return Promise.reject(new Error('مكتبة قراءة الـ PDF مش محمّلة. اتأكد إنك متصل بالنت وحدّث الصفحة.'));
     }
@@ -174,8 +174,9 @@
           });
         });
       };
-      for (var p = 1; p <= pdf.numPages; p++) _loop(p);
-      return chain.then(function () { return { pages: pages, pageCount: pdf.numPages }; });
+      var last = pageLimit ? Math.min(pageLimit, pdf.numPages) : pdf.numPages;
+      for (var p = 1; p <= last; p++) _loop(p);
+      return chain.then(function () { return { pages: pages, pageCount: pdf.numPages, partial: last < pdf.numPages }; });
     });
   }
 
@@ -1083,6 +1084,308 @@
     img.src = url;
   }
 
+  // ============================================================== OCR MODE
+  // Some ministry/InDesign PDFs ship a broken text layer (glyphs mapped to wrong
+  // code points). No string repair can fix that, so those pages are read as images.
+
+  var COMMON_AR_SET = (function () {
+    var raw = 'في من على إلى عن أن إن التي الذي هذا هذه ذلك تلك هو هي هم لا ما مع قد كل بعد قبل ثم أو بين حتى لكن كما وقد وفي ومن كان كانت يكون تكون يتم بها به لها له منها منه عليها عليه الذين إذا لو لم لن ولا وما وهو وهي منذ خلال دون ضد حول عبر عند لدى بينما حينما عندما حيث إلا أما إما سوف لقد هل أين كيف متى لماذا أي بعض جميع غير مثل نحو أيضا كذلك فإن فيه فيها فيهم عليهم لهم منه منها منهم عنه عنها عنهم إليه إليها إليهم به بها بهم معه معها معهم بينه بينها بينهم تحت فوق أمام خلف داخل خارج وسط شبه ذات أولى أخرى أكبر أصغر أفضل أكثر أقل نفس نفسه عدة كثير قليل جدا فقط ربما ليس ليست هنا الآن اليوم عام سنة يوم وقت حين أثناء بسبب رغم حسب وفق وفقا بخصوص بشأن تجاه مقابل بدون سوى أنه لكنه ولذلك لذلك أولا ثانيا ثالثا أخيرا وأيضا إنه';
+    var out = {};
+    var parts = raw.split(/\s+/);
+    for (var i = 0; i < parts.length; i++) if (parts[i]) out[normalizeAr(parts[i])] = 1;
+    return out;
+  })();
+
+  function textQuality(lines) {
+    var tokens = 0, good = 0, junk = 0;
+    for (var i = 0; i < lines.length; i++) {
+      var parts = String(lines[i].text || '').split(/\s+/);
+      for (var j = 0; j < parts.length; j++) {
+        var w = parts[j].replace(/[^\u0621-\u064A\u064B-\u0652]/g, '');
+        if (w.length < 2) continue;
+        tokens++;
+        if (COMMON_AR_SET[normalizeAr(w)]) good++;
+        if (parts[j].indexOf('\uFFFD') >= 0) junk++;
+      }
+    }
+    if (!tokens) return 0;
+    return (good / tokens) - (junk / tokens) * 2;
+  }
+
+  function looksLikeOcrDoc(pages) {
+    var sample = [];
+    for (var i = 0; i < pages.length && i < 6; i++) {
+      if (!pages[i] || !pages[i].length) continue;
+      sample = sample.concat(pages[i]);
+    }
+    if (!sample.length) return true;
+    return textQuality(sample) < 0.17;
+  }
+
+  function ocrSections(pageCount) {
+    var out = [];
+    for (var p = 1; p <= pageCount; p++) {
+      out.push({ id: 'ocr-' + p, title: 'صفحة ' + p, page: p, pageFrom: p, pageTo: p, words: 0, ocr: true, start: 0, end: 0 });
+    }
+    return out;
+  }
+
+  function fileKey(doc) {
+    return 'ocr|' + (doc.name || '') + '|' + doc.pageCount;
+  }
+
+  function renderPageImage(pdf, pageNum) {
+    return pdf.getPage(pageNum).then(function (page) {
+      var base = page.getViewport({ scale: 1 });
+      var scale = Math.min(2.4, 1800 / base.width);
+      var viewport = page.getViewport({ scale: scale });
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.round(viewport.width);
+      canvas.height = Math.round(viewport.height);
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      return page.render({ canvasContext: ctx, viewport: viewport }).promise.then(function () {
+        return canvas.toDataURL('image/jpeg', 0.82);
+      });
+    });
+  }
+
+  var OCR_PROMPT = 'استخرج كل النص العربي المطبوع في صورة صفحة الكتاب دي، حرفيًا وبالترتيب.\n' +
+    'قواعد:\n' +
+    '- اكتب النص زي ما هو بالظبط، من غير تعليق ولا وصف ولا عناوين من عندك.\n' +
+    '- حافظ على التشكيل اللي موجود، وعلى الفقرات: كل فقرة في سطر منفصل.\n' +
+    '- سيب العناوين زي ما هي في سطر لوحدها.\n' +
+    '- لو فيه أرقام صفحات أو هوامش أو علامات مائية، تجاهلها.\n' +
+    '- لو فيه كلمة مش واضحة، اكتب أقرب كلمة صحيحة.\n' +
+    '- ممنوع أي ماركداون أو رموز، نص عربي صافي بس.';
+
+  function transcribePage(doc, pageNum) {
+    var key = fileKey(doc) + '|' + pageNum + '|' + (settings.ocrModel || settings.model);
+    var hit = doc.ocrCache && doc.ocrCache[pageNum];
+    if (hit) return Promise.resolve(hit);
+    return idbGetText(key).then(function (cached) {
+      if (cached) return cached;
+      return getPdf(doc).then(function (pdf) {
+        return renderPageImage(pdf, pageNum);
+      }).then(function (dataUrl) {
+        return transcribeImage(dataUrl).then(function (text) {
+          idbPutText(key, text);
+          return text;
+        });
+      });
+    }).then(function (text) {
+      if (!doc.ocrCache) doc.ocrCache = {};
+      doc.ocrCache[pageNum] = text;
+      return text;
+    });
+  }
+
+  function transcribeImage(dataUrl) {
+    var b64 = String(dataUrl).split(',')[1] || '';
+    var model = settings.ocrModel || settings.model || 'gemini-4-hydrogen';
+    var body = {
+      contents: [{
+        role: 'user',
+        parts: [
+          { text: OCR_PROMPT },
+          { inlineData: { mimeType: 'image/jpeg', data: b64 } }
+        ]
+      }],
+      generationConfig: { maxOutputTokens: 4096, temperature: 0 }
+    };
+    bumpQuota('text');
+    return postJson('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', body)
+      .then(function (r) {
+        var txt = extractText(r.data);
+        if (!txt) throw new Error('الموديل رجّع صفحة فاضية. جرّب تاني.');
+        return txt.replace(/\r/g, '').trim();
+      });
+  }
+
+  // text cache in the same IndexedDB store, as plain strings
+  function idbGetText(k) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (resolve) {
+        var rq = db.transaction('audio', 'readonly').objectStore('audio').get(k);
+        rq.onsuccess = function () { resolve(rq.result && rq.result.text ? rq.result.text : null); };
+        rq.onerror = function () { resolve(null); };
+      });
+    }).catch(function () { return null; });
+  }
+  function idbPutText(k, text) {
+    return idbOpen().then(function (db) {
+      db.transaction('audio', 'readwrite').objectStore('audio').put({ text: text, at: Date.now() }, k);
+    }).catch(function () { /* ignore */ });
+  }
+
+  var pdfCache = {};
+  function getPdf(doc) {
+    if (pdfCache[doc.name + doc.pageCount]) return Promise.resolve(pdfCache[doc.name + doc.pageCount]);
+    if (!doc.fileBlob) return Promise.reject(new Error('لازم ترفع الملف تاني علشان أقدر أقرا الصفحات.'));
+    return doc.fileBlob.arrayBuffer().then(function (buf) {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER;
+      return window.pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+    }).then(function (pdf) {
+      pdfCache[doc.name + doc.pageCount] = pdf;
+      return pdf;
+    });
+  }
+
+  function sectionFromOcrText(doc, sec, text) {
+    var start = doc.text.length;
+    doc.text += (doc.text ? '\n' : '') + text + '\n';
+    sec.start = start;
+    sec.end = doc.text.length;
+    sec.words = words(text);
+    // rebuild lines for this section so the reader can paragraph it
+    var arr = text.split('\n');
+    var off = start;
+    for (var i = 0; i < arr.length; i++) {
+      var t = arr[i];
+      var h = t.trim().length > 2 && t.trim().length < 60 && !/[.!؟?،:؛]$/.test(t.trim());
+      doc.lines.push({ start: off, end: off + t.length + 1, page: sec.page, size: 12, heading: h });
+      off += t.length + 1;
+    }
+    return sec;
+  }
+
+  function ocrOpenSection(sec) {
+    state.section = sec;
+    ttsStop(true);
+    tts.list = [];
+    $('#section-title').textContent = sec.title;
+    $('#section-meta').textContent = 'صفحة ' + sec.page;
+    var body = $('#reader-body');
+    state.sentences = [];
+    state.chunks = [];
+    state.paraTexts = [];
+    if (docOcrDone(sec)) {
+      renderReader(sec);
+      renderExplain(sec);
+      return;
+    }
+    body.innerHTML = '<div class="empty-card"><strong>الصفحة دي لسه مش مقروءة</strong>' +
+      'الملف ده نصه الأصلي مش سليم، فبقراه من الصورة بالموديل. الصفحة بتتحول مرة واحدة وبتتخزن على جهازك.' +
+      '<div class="row" style="margin-top:12px"><button type="button" class="btn btn-primary" id="btn-ocr-one">اقرا الصفحة دي</button>' +
+      '<button type="button" class="btn btn-ghost" id="btn-ocr-many">اقرا الصفحات الجاية</button></div></div>';
+    var one = $('#btn-ocr-one');
+    if (one) one.addEventListener('click', function () { runOcr([sec]); });
+    var many = $('#btn-ocr-many');
+    if (many) many.addEventListener('click', function () {
+      var list = [];
+      for (var i = sec.page; i < sec.page + 5 && i <= state.doc.pageCount; i++) {
+        var s = findPageSection(i);
+        if (s && !docOcrDone(s)) list.push(s);
+      }
+      runOcr(list.length ? list : [sec]);
+    });
+  }
+
+  function hydrateOcrDoc(doc) {
+    if (!doc || !doc.ocr) return Promise.resolve(0);
+    var model = doc.ocrModel || settings.ocrModel || settings.model || '';
+    var base = fileKey(doc);
+    var chain = Promise.resolve();
+    var found = 0, firstFound = 0;
+    var mark = function (page) {
+      return function () {
+        return idbGetText(base + '|' + page + '|' + model).then(function (text) {
+          if (!text) return null;
+          var sec = findPageSection(page);
+          if (!sec || docOcrDone(sec)) return null;
+          sectionFromOcrText(doc, sec, text);
+          if (!doc.ocrCache) doc.ocrCache = {};
+          doc.ocrCache[page] = text;
+          found++;
+          if (!firstFound) firstFound = page;
+          return null;
+        });
+      };
+    };
+    for (var p = 1; p <= doc.pageCount; p++) chain = chain.then(mark(p));
+    return chain.then(function () {
+      if (state.doc !== doc) return found;
+      renderLessons(doc.sections, currentFilter());
+      if (firstFound) openSection(findPageSection(firstFound));
+      if (found) toast('رجّعت ' + found + ' صفحة متحوّلة من قبل. لو عايز تكمل، ارفع الملف تاني.', 6000);
+      return found;
+    });
+  }
+
+  function findPageSection(page) {
+    for (var i = 0; i < state.doc.sections.length; i++) if (state.doc.sections[i].page === page) return state.doc.sections[i];
+    return null;
+  }
+
+  function docOcrDone(sec) {
+    return state.doc.ocrCache && state.doc.ocrCache[sec.page];
+  }
+
+  function runOcr(list) {
+    if (!settings.key) { toast('تحويل الصفحات محتاج مفتاح Gemini.', 5000); return; }
+    var body = $('#reader-body');
+    var i = 0;
+    var step = function () {
+      if (i >= list.length) {
+        renderReader(list[0]);
+        renderExplain(list[0]);
+        toast('خلصت ' + list.length + ' صفحة.');
+        return;
+      }
+      var sec = list[i];
+      body.innerHTML = '<p><span class="spinner"></span>بقرا صفحة ' + sec.page + '… (' + (i + 1) + ' من ' + list.length + ')</p>';
+      transcribePage(state.doc, sec.page).then(function (text) {
+        sectionFromOcrText(state.doc, sec, text);
+        i++;
+        step();
+      }).catch(function (err) {
+        showOcrError(err, list, i);
+      });
+    };
+    step();
+  }
+
+  function showOcrError(err, list, i) {
+    var body = $('#reader-body');
+    var st = err && err.status ? (' (كود ' + err.status + ')') : '';
+    body.innerHTML = '<div class="empty-card"><strong>التحويل وقف' + st + '</strong>' +
+      escapeHtml(err && err.message ? err.message : String(err)) +
+      '<div class="row" style="margin-top:12px"><button type="button" class="btn btn-soft" id="btn-ocr-retry">جرّب تاني</button></div></div>';
+    var b = $('#btn-ocr-retry');
+    if (b) b.addEventListener('click', function () { runOcr(list.slice(i)); });
+  }
+
+  // ------------------------------------------------- model list + real errors
+  function fetchModelList() {
+    return fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
+      headers: { 'x-goog-api-key': settings.key }
+    }).then(function (r) { return r.json(); }).then(function (d) {
+      var list = (d && d.models) || [];
+      return list.map(function (m) { return String(m.name || '').replace(/^models\//, ''); });
+    }).catch(function () { return []; });
+  }
+
+  function ensureModel() {
+    if (!settings.key) return Promise.resolve(false);
+    return fetchModelList().then(function (names) {
+      if (!names.length) return false;
+      if (names.indexOf(settings.model) >= 0) return false;
+      var prefer = ['gemini-4-hydrogen', 'gemini-4-neon', 'gemini-3.8-flash', 'gemini-3.5-flash-lite', 'gemini-flash-latest'];
+      var pick = '';
+      for (var i = 0; i < prefer.length && !pick; i++) if (names.indexOf(prefer[i]) >= 0) pick = prefer[i];
+      if (!pick) {
+        for (var j = 0; j < names.length; j++) if (/flash|hydrogen|pro/.test(names[j]) && names.indexOf(names[j]) >= 0) { pick = names[j]; break; }
+      }
+      if (!pick) return false;
+      settings.model = pick;
+      settings.ocrModel = pick;
+      saveSettings();
+      toast('الموديل اللي في الإعدادات مش موجود للمفتاح ده، فاخترت ' + pick + '.', 6000);
+      return true;
+    });
+  }
+
   // ================================================================== STATE
 
   var state = { doc: null, section: null, explain: {}, sentences: [], chunks: [], explainList: [], explainChunks: [], paraTexts: [], focusCache: {} };
@@ -1096,7 +1399,10 @@
     var meta = [];
     if (doc.pageCount) meta.push(doc.pageCount + ' صفحة');
     meta.push(doc.sections.length + ' درس');
-    meta.push(words(doc.text).toLocaleString('ar-EG') + ' كلمة');
+    if (doc.ocr) meta.push('قراءة من الصور');
+    else meta.push(words(doc.text).toLocaleString('ar-EG') + ' كلمة');
+    var mb = $('#btn-mode');
+    if (mb) mb.textContent = doc.ocr ? 'اقرا النص الأصلي' : 'اقرا من الصور';
     $('#doc-meta').textContent = meta.join(' · ');
     renderLessons(doc.sections);
     var sec = null;
@@ -1108,8 +1414,43 @@
     saveDoc(doc);
   }
 
+  function setDocMode(mode) {
+    var doc = state.doc;
+    if (!doc || !doc.fileBlob) { toast('ارفع الملف تاني الأول.'); return; }
+    if (mode === 'ocr') {
+      doc.ocr = true;
+      doc.ocrCache = doc.ocrCache || {};
+      doc.text = '';
+      doc.lines = [];
+      doc.sections = ocrSections(doc.pageCount);
+      openDoc(doc);
+      toast('بقيت بقرا من صور الصفحات. كل صفحة بتتحول مرة واحدة.', 5000);
+      return;
+    }
+    showProgress(0, 0);
+    extractPdf(doc.fileBlob, showProgress).then(function (r) {
+      hideProgress();
+      var d2 = buildDoc(doc.name, r.pages, r.pageCount);
+      d2.fileBlob = doc.fileBlob;
+      openDoc(d2);
+      toast('بقيت بقرا النص الأصلي.', 4000);
+    }).catch(function (err) {
+      hideProgress();
+      toast((err && err.message) || 'مش قادر أقرا النص الأصلي.');
+    });
+  }
+
   function saveDoc(doc) {
     try {
+      if (doc.ocr) {
+        localStorage.setItem(LS_DOC, JSON.stringify({
+          ocr: true, name: doc.name, pageCount: doc.pageCount,
+          ocrModel: doc.ocrModel || settings.ocrModel || settings.model || '',
+          sectionId: state.section ? state.section.id : '',
+          savedAt: Date.now()
+        }));
+        return;
+      }
       if (doc.text.length > 600000) { localStorage.removeItem(LS_DOC); return; }
       var pages = [], sizes = [], heads = [];
       for (var i = 0; i < doc.lines.length; i++) {
@@ -1131,7 +1472,16 @@
       var raw = localStorage.getItem(LS_DOC);
       if (!raw) return null;
       var s = JSON.parse(raw);
-      if (!s || typeof s.text !== 'string' || !s.text.length) return null;
+      if (!s) return null;
+      if (s.ocr && s.pageCount) {
+        var odoc = {
+          name: s.name || 'مادة', pageCount: s.pageCount, text: '', lines: [], bodySize: 12,
+          ocr: true, ocrCache: {}, ocrModel: s.ocrModel || '', fileBlob: null
+        };
+        odoc.sections = ocrSections(s.pageCount);
+        return { doc: odoc, sectionId: s.sectionId };
+      }
+      if (typeof s.text !== 'string' || !s.text.length) return null;
       var lines = [];
       var arr = s.text.split('\n');
       var off = 0;
@@ -1177,6 +1527,12 @@
 
   function openSection(sec) {
     if (!sec) return;
+    if (sec.ocr) {
+      ocrOpenSection(sec);
+      renderLessons(state.doc.sections, currentFilter());
+      if (window.innerWidth < 900) setPane('reader');
+      return;
+    }
     state.section = sec;
     ttsStop(true);
     tts.list = [];
@@ -1381,6 +1737,7 @@
       '- title: عنوان قصير للدرس (٦ كلمات كحد أقصى).\n' +
       '- key_points: من ٤ لـ٧ نقاط أساسية، كل نقطة جملة واحدة.\n' +
       '- explanation (الشرح المتدرّج):\n' + steps + '\n' +
+      '- لو المادة لغة عربية (نص أدبي، قواعد نحو، بلاغة): اقتبس السطر اللي بتشرحه من النص بين «» وبعدين اشرحه، وهات الشاهد من النص نفسه.\n' +
       '- example: مثال واقعي واحد قصير يوضح الفكرة.\n' +
       '- terms: من ٢ لـ٦ مصطلحات مهمة مع تعريف قصير لكل واحد.\n' +
       '- questions: من ٤ لـ٦ أسئلة «اختبر نفسك» تغطي الدرس، وكل سؤال مع إجابة قصيرة في سطر.\n' +
@@ -1412,6 +1769,7 @@
 
   function apiError(status, data) {
     var msg = (data && (data.error && (data.error.message || data.error.status))) || '';
+    if (msg) msg = '[' + status + '] ' + msg;
     if (status === 400) return 'المفتاح أو الطلب مرفوض. اتأكد إن المفتاح مكتوب صح وإن الـ Generative Language API مفعّل في المشروع. ' + msg;
     if (status === 401 || status === 403) return 'المفتاح مش مسموح له يستخدم الموديل ده. جرّب مفتاح تاني من AI Studio أو غيّر الموديل من الإعدادات. ' + msg;
     if (status === 404) return 'الموديل مش موجود للمفتاح ده. غيّر الموديل من الإعدادات. ' + msg;
@@ -1488,6 +1846,7 @@
 
   function explainSection(sec) {
     if (!settings.key) { renderExplain(sec); return; }
+    if (sec.ocr && !docOcrDone(sec)) { toast('اقرا الصفحة الأول من تاب النص.'); return; }
     var text = sectionText(state.doc, sec);
     if (text.length > 16000) text = text.slice(0, 16000) + '\n…';
     var cached = state.explain[sec.id];
@@ -1503,7 +1862,16 @@
       state.explain[sec.id] = { text: text, data: parsed, at: Date.now() };
       renderExplain(sec);
     }).catch(function (err) {
-      state.explain[sec.id] = { text: text, error: err.message || String(err) };
+      var st = err && err.status;
+      if (st === 400 || st === 404) {
+        ensureModel().then(function (changed) {
+          if (!changed) return false;
+          delete state.explain[sec.id];
+          explainSection(sec);
+          return true;
+        });
+      }
+      state.explain[sec.id] = { text: text, error: (err && err.message) || String(err), status: st || 0 };
       renderExplain(sec);
     });
   }
@@ -1520,6 +1888,11 @@
     if (!sec) { box.innerHTML = '<p class="empty">اختار درس الأول.</p>'; return; }
 
     var entry = state.explain[sec.id];
+
+    if (sec.ocr && !docOcrDone(sec)) {
+      box.innerHTML = '<div class="empty-card"><strong>الصفحة لسه مش مقروءة</strong>اقراها الأول من تاب النص، وبعدها أقدر أشرحها.</div>';
+      return;
+    }
 
     if (!settings.key) {
       box.innerHTML =
@@ -1808,9 +2181,27 @@
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { toast('الملف لازم يكون PDF.'); return; }
     if (file.size > 60 * 1024 * 1024) { toast('الملف كبير أوي (أكتر من ٦٠ ميجا).'); return; }
     showProgress(0, 0);
-    extractPdf(file, showProgress).then(function (r) {
+    extractPdf(file, showProgress, 4).then(function (probe) {
+      if (looksLikeOcrDoc(probe.pages)) return { pages: probe.pages, pageCount: probe.pageCount, ocr: true };
+      return extractPdf(file, showProgress).then(function (full) {
+        return { pages: full.pages, pageCount: full.pageCount, ocr: false };
+      });
+    }).then(function (r) {
+      var ocr = !!r.ocr;
       var doc = buildDoc(file.name.replace(/\.pdf$/i, ''), r.pages, r.pageCount);
+      doc.fileBlob = file;
       hideProgress();
+      if (ocr) {
+        doc.ocr = true;
+        doc.ocrModel = settings.ocrModel || settings.model || '';
+        doc.ocrCache = {};
+        doc.sections = ocrSections(r.pageCount);
+        doc.text = '';
+        doc.lines = [];
+        toast('نص الملف ده مش سليم (الخطوط مخرّبة)، فهقراه من صور الصفحات بالموديل. كل صفحة بتتحول مرة واحدة وبتتخزن عندك.', 7000);
+        openDoc(doc);
+        return;
+      }
       if (words(doc.text) < 20) {
         toast('مفيش نص مقروء في الملف ده — غالباً مصوّر. الصق النص من تحت.');
         return;
@@ -1887,10 +2278,17 @@
       var when = new Date(Number(localStorage.getItem(LS_DOC) ? JSON.parse(localStorage.getItem(LS_DOC)).savedAt : Date.now()));
       $('#resume-meta').textContent = saved.doc.sections.length + ' درس · ' + (saved.doc.pageCount ? saved.doc.pageCount + ' صفحة · ' : '') +
         'آخر مرة ' + when.toLocaleDateString('ar-EG');
-      $('#btn-resume').addEventListener('click', function () { openDoc(saved.doc, saved.sectionId); });
+      $('#btn-resume').addEventListener('click', function () {
+        openDoc(saved.doc, saved.sectionId);
+        if (saved.doc.ocr) hydrateOcrDoc(saved.doc);
+      });
     }
 
     // work screen
+    var modeBtn = $('#btn-mode');
+    if (modeBtn) modeBtn.addEventListener('click', function () {
+      setDocMode(state.doc && state.doc.ocr ? 'text' : 'ocr');
+    });
     $('#btn-newfile').addEventListener('click', function () {
       ttsStop(true);
       $('#screen-work').classList.add('hidden');
