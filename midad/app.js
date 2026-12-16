@@ -249,7 +249,7 @@
       var end = lines[j].end;
       var pFrom = lines[i].page;
       var pTo = lines[j].page;
-      out.push(makeSection(doc, start, end, 'صفحة ' + pFrom + (pTo > pFrom ? '–' + pTo : '')));
+      out.push(makeSection(doc, start, end, pTo > pFrom ? ('صفحات ' + pFrom + '–' + pTo) : ('صفحة ' + pFrom)));
       i = j + 1;
     }
     if (!out.length) out.push(makeSection(doc, 0, doc.text.length, 'المادة كلها'));
@@ -1000,7 +1000,7 @@
       }
     }
     if (start < 0) { toast('مفيش صفحات بالأرقام دي.'); return; }
-    var sec = makeSection(state.doc, start, end, 'صفحات ' + a + '–' + b);
+    var sec = makeSection(state.doc, start, end, a === b ? ('صفحة ' + a) : ('صفحات ' + a + '–' + b));
     sec.id = 'range-' + a + '-' + b;
     state.doc.sections.push(sec);
     openSection(sec);
