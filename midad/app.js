@@ -11,7 +11,7 @@
 
   // ---------------------------------------------------------------- settings
   var settings = { key: '', model: 'gemini-4-hydrogen', lang: 'auto', rate: 1, voice: '',
-    voiceEngine: 'gemini', ttsVoice: 'Kore', ttsModel: 'gemini-3.8-flash-tts', ttsAccent: 'auto' };
+    voiceEngine: 'gemini', ttsVoice: 'Kore', ttsModel: 'gemini-3.8-flash-tts', ttsAccent: 'auto', depth: 'deep' };
 
   function loadSettings() {
     try {
@@ -28,6 +28,7 @@
           if (typeof s.ttsVoice === 'string') settings.ttsVoice = s.ttsVoice;
           if (typeof s.ttsModel === 'string') settings.ttsModel = s.ttsModel;
           if (typeof s.ttsAccent === 'string') settings.ttsAccent = s.ttsAccent;
+          if (typeof s.depth === 'string') settings.depth = s.depth;
         }
       }
     } catch (e) { /* ignore */ }
@@ -130,6 +131,7 @@
       .replace(/\u0627([\u0623\u0625\u0622])\u0644/g, '\u0627\u0644$1')
       .replace(/\s+/g, ' ')
       .trim();
+    out = maybeReverse(out);
     // a line never starts with punctuation in Arabic; it belongs at the end
     var m = out.match(/^([.\u060C\u061B:\u061F!?\)\]\u00BB\u201D]+)\s*/);
     if (m && out.length > m[0].length) out = out.slice(m[0].length) + m[1];
@@ -175,6 +177,60 @@
       for (var p = 1; p <= pdf.numPages; p++) _loop(p);
       return chain.then(function () { return { pages: pages, pageCount: pdf.numPages }; });
     });
+  }
+
+
+  var COMMON_AR = ['من','في','على','الى','إلى','عن','أن','التي','الذي','هذا','هذه','ثم','أو','كل','هو','هي','بين','بعد','قبل','كما','قد','لا','ما','مع','عند','حتى','لكن','حيث','وهو','وهي','إلا','بعض','جميع','يتم','يحدث','تكون','يكون','المادة','الخلية','الجهاز','الدرس','الفصل','الوحدات'];
+
+  function readability(t) {
+    var words = String(t || '').split(/\s+/).filter(Boolean);
+    if (!words.length) return 0;
+    var score = 0;
+    for (var i = 0; i < words.length; i++) {
+      var w = normalizeAr(words[i]).replace(/[^\u0621-\u064A]/g, '');
+      if (!w) continue;
+      for (var j = 0; j < COMMON_AR.length; j++) {
+        if (normalizeAr(COMMON_AR[j]) === w) { score += 2; break; }
+      }
+      if (w.length > 3 && /^(ال|و|ب|ل|ك|ف)/.test(w)) score += 0.4;
+    }
+    return score / words.length;
+  }
+
+  // Some PDFs emit a whole line in visual order. If reversing reads better, reverse it.
+  function maybeReverse(t) {
+    if (!t || t.length < 8) return t;
+    if (/[0-9A-Za-z]/.test(t)) return t;
+    var rev = t.split('').reverse().join('');
+    rev = rev.replace(/([\u064B-\u0652\u0670])([\u0621-\u064A\u0649])/g, '$2$1');
+    return readability(rev) > readability(t) + 0.3 ? rev : t;
+  }
+
+  function looksBroken(t) {
+    if (!t) return true;
+    var ar = countArabic(t);
+    var la = countLatin(t);
+    if (ar < 3) return true;
+    if (la > ar) return true;
+    var pf = (t.match(/[\uFB50-\uFEFF]/g) || []).length;
+    if (pf > t.length * 0.3) return true;
+    if (/(.)\1{3,}/.test(t)) return true;
+    return false;
+  }
+
+  function cleanTitle(raw, pageFrom, fallbackIndex) {
+    var t = String(raw || '').replace(/\s+/g, ' ').trim();
+    t = t.replace(/[\.\u00B7\u2022\u2026_\-\u2013\u2014]+$/g, '');
+    t = t.replace(/^[\s\.\u00B7\u2022\-\u2013\u2014]+/g, '');
+    t = t.replace(/\.{2,}\s*\d{0,3}$/g, '');
+    t = t.replace(/\s+\d{1,3}$/g, '');
+    if (looksBroken(t)) return pageFrom ? ('صفحة ' + pageFrom) : ('درس ' + (fallbackIndex || 1));
+    if (t.length > 72) {
+      var cut = t.slice(0, 72);
+      var sp = cut.lastIndexOf(' ');
+      t = (sp > 30 ? cut.slice(0, sp) : cut) + '…';
+    }
+    return t;
   }
 
   // ================================================================ STRUCTURE
@@ -232,8 +288,9 @@
         var s = lines[marks[m]].start;
         var e = m + 1 < marks.length ? lines[marks[m + 1]].start : doc.text.length;
         if (e - s < 120) continue; // stray heading
-        var title = doc.text.slice(s, lines[marks[m]].end).trim();
-        sections.push(makeSection(doc, s, e, title || ('درس ' + (m + 1))));
+        var rawTitle = doc.text.slice(s, lines[marks[m]].end).trim();
+        var clean = cleanTitle(rawTitle, lines[marks[m]].page, m + 1);
+        sections.push(makeSection(doc, s, e, clean));
       }
     }
     if (sections.length < 2) sections = chunkSections(doc);
@@ -800,9 +857,216 @@
     what.textContent = label;
   }
 
+  // ============================================================ FOCUS ACTIONS
+  var FOCUS_SCHEMA = {
+    type: 'object',
+    properties: {
+      title: { type: 'string' },
+      branches: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            label: { type: 'string' },
+            children: { type: 'array', items: { type: 'string' } }
+          },
+          required: ['label', 'children']
+        }
+      }
+    },
+    required: ['title', 'branches']
+  };
+
+  function askModel(prompt, system, schema, maxTokens) {
+    var model = settings.model || 'gemini-4-hydrogen';
+    var body = {
+      model: model,
+      input: prompt,
+      system_instruction: system,
+      generation_config: { max_output_tokens: maxTokens || 2000, thinking_level: 'low' },
+      store: false
+    };
+    if (schema) body.response_format = { type: 'text', mime_type: 'application/json', schema: schema };
+    bumpQuota('text');
+    return postJson(API_URL, body).catch(function (err) {
+      if (!err || !err.retryLegacy) throw err;
+      var legacy = {
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        systemInstruction: { parts: [{ text: system }] },
+        generationConfig: { maxOutputTokens: maxTokens || 2000 }
+      };
+      if (schema) {
+        legacy.generationConfig.responseMimeType = 'application/json';
+        legacy.generationConfig.responseSchema = legacySchema(schema);
+      }
+      return postJson('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', legacy);
+    }).then(function (r) {
+      var txt = extractText(r.data);
+      if (!txt) throw new Error('الرد جه فاضي. جرّب تاني.');
+      return txt;
+    });
+  }
+
+  var FOCUS_PROMPTS = {
+    explain: 'اشرح الفقرة دي بالتفصيل كأنك مدرّس خصوصي شاطر: ابدأ بالفكرة الأساسية في سطر، بعدين فسّر السبب والنتيجة مش الحفظ بس، اربطها باللي قبلها لو ينفع، اضرب مثال من الحياة، واذكر غلطة شائعة لو فيه. جمل قصيرة، وفقرات متوسطة، بدون رموز ماركداون.',
+    summary: 'لخّص الفقرة دي في ٣ لـ٥ نقاط قصيرة. حافظ على أي أرقام أو تعريفات أو أسماء مهمة. بدون رموز ماركداون.',
+    map: 'حوّل الفقرة دي لخريطة ذهنية. العنوان المركزي ٤ كلمات كحد أقصى. من ٣ لـ٦ فروع. كل فرع من ٢ لـ٤ نقاط، وكل نقطة ٤ كلمات كحد أقصى. كل حاجة بنفس لغة النص.'
+  };
+
+  function focusKey(action, text) {
+    return action + '|' + settings.model + '|' + text.slice(0, 400) + '|' + text.length;
+  }
+
+  function runFocus(action, text, label) {
+    if (!settings.key) {
+      showFocus(label, '<div class="empty-card"><strong>محتاج مفتاح Gemini</strong>الشرح والتلخيص والخريطة كلهم بيستخدموا الموديل. حط المفتاح من الإعدادات.</div>');
+      return;
+    }
+    var key = focusKey(action, text);
+    var cached = state.focusCache[key];
+    if (cached) { renderFocusResult(action, cached, label); return; }
+    showFocus(label, '<p><span class="spinner"></span>' + (action === 'map' ? 'برسم الخريطة…' : 'بجهّز…') + '</p>');
+    var system = 'أنت مدرّس خصوصي بيشرح مواد دراسية بوضوح. بترجع الرد اللي مطلوب منك بس.';
+    var p = action === 'map'
+      ? askModel(FOCUS_PROMPTS.map + '\n\nالفقرة:\n"""\n' + text + '\n"""', system, FOCUS_SCHEMA, 1400)
+      : askModel(FOCUS_PROMPTS[action] + '\n\nالفقرة:\n"""\n' + text + '\n"""', system, null, 1400);
+    p.then(function (raw) {
+      var data = action === 'map' ? parseJson(raw) : { text: raw };
+      state.focusCache[key] = data;
+      renderFocusResult(action, data, label);
+    }).catch(function (err) {
+      showFocus(label, '<p class="err">' + escapeHtml(err.message || String(err)) + '</p>');
+    });
+  }
+
+  function showFocus(label, html) {
+    var box = $('#explain-body');
+    $('#btn-copy').classList.add('hidden');
+    box.innerHTML = '<div class="focus-head"><span class="focus-label">' + escapeHtml(label) + '</span>' +
+      '<button type="button" class="btn btn-ghost small" id="focus-back">رجوع</button></div>' + html;
+    var back = $('#focus-back');
+    if (back) back.addEventListener('click', function () { renderExplain(state.section); });
+    if (window.innerWidth < 900) setPane('explain');
+  }
+
+  function renderFocusResult(action, data, label) {
+    if (action === 'map') {
+      showFocus(label, '<div class="map-wrap" id="map-wrap"></div>' +
+        '<div class="row" style="margin-top:12px"><button type="button" class="btn btn-soft small" id="btn-map-png">حمّل الخريطة صورة</button></div>');
+      renderMindMap($('#map-wrap'), data);
+      var btn = $('#btn-map-png');
+      if (btn) btn.addEventListener('click', function () { downloadSvg($('#map-wrap svg'), (data.title || 'mindmap') + '.png'); });
+      return;
+    }
+    var parts = String(data.text || '').split(/\n{1,}/).filter(function (x) { return x.trim(); });
+    var html = '<div class="exp-text focus-text">' + parts.map(function (x) { return '<p>' + escapeHtml(x.trim()) + '</p>'; }).join('') + '</div>';
+    showFocus(label, html);
+  }
+
+  // ---------------------------------------------------------------- mind map
+  function wrapText(str, maxChars) {
+    var words = String(str || '').split(/\s+/).filter(Boolean);
+    var lines = [];
+    var cur = '';
+    for (var i = 0; i < words.length; i++) {
+      var next = cur ? cur + ' ' + words[i] : words[i];
+      if (next.length > maxChars && cur) { lines.push(cur); cur = words[i]; }
+      else cur = next;
+    }
+    if (cur) lines.push(cur);
+    return lines.slice(0, 3);
+  }
+
+  function renderMindMap(host, data) {
+    if (!host) return;
+    var branches = (data && data.branches ? data.branches : []).slice(0, 6);
+    if (!branches.length) { host.innerHTML = '<p class="err">الخريطة رجعت فاضية. جرّب تاني.</p>'; return; }
+    var W = 1000, H = 780, cx = W / 2, cy = H / 2;
+    var palette = ['#1f6f5c', '#b4552d', '#3c6e9c', '#7a5aa8', '#2f7d3c', '#a8455e'];
+    var svg = [];
+    svg.push('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" font-family="Readex Pro, Noto Naskh Arabic, sans-serif">');
+    svg.push('<rect width="' + W + '" height="' + H + '" fill="#faf7f1"/>');
+    var rootR = 92;
+    var n = branches.length;
+    var branchPos = [];
+    for (var i = 0; i < n; i++) {
+      var ang = -Math.PI / 2 + (i * 2 * Math.PI) / n;
+      var r = 250;
+      branchPos.push({ x: cx + Math.cos(ang) * r * 1.15, y: cy + Math.sin(ang) * r * 0.82, ang: ang, color: palette[i % palette.length] });
+    }
+    // links
+    for (var b = 0; b < n; b++) {
+      var bp = branchPos[b];
+      var mx = (cx + bp.x) / 2, my = (cy + bp.y) / 2;
+      svg.push('<path d="M' + cx + ' ' + cy + ' Q' + mx + ' ' + my + ' ' + bp.x + ' ' + bp.y + '" fill="none" stroke="' + bp.color + '" stroke-opacity="0.45" stroke-width="3"/>');
+      var kids = (branches[b].children || []).slice(0, 4);
+      for (var k = 0; k < kids.length; k++) {
+        var spread = 0.62;
+        var ka = bp.ang + (kids.length === 1 ? 0 : (-spread + (k * (2 * spread)) / (kids.length - 1)));
+        var kr = 150;
+        var kx = bp.x + Math.cos(ka) * kr, ky = bp.y + Math.sin(ka) * kr * 0.85;
+        if (kx < 60) kx = 60;
+        if (kx > W - 60) kx = W - 60;
+        if (ky < 40) ky = 40;
+        if (ky > H - 40) ky = H - 40;
+        svg.push('<line x1="' + bp.x + '" y1="' + bp.y + '" x2="' + kx + '" y2="' + ky + '" stroke="' + bp.color + '" stroke-opacity="0.3" stroke-width="2"/>');
+        var kl = wrapText(kids[k], 18);
+        var kw = Math.min(190, Math.max(96, (Math.max.apply(null, kl.map(function (x) { return x.length; })) || 10) * 9 + 26));
+        var kh = 22 + kl.length * 20;
+        svg.push('<rect x="' + (kx - kw / 2) + '" y="' + (ky - kh / 2) + '" width="' + kw + '" height="' + kh + '" rx="' + (kh / 2) + '" fill="#ffffff" stroke="' + bp.color + '" stroke-opacity="0.35"/>');
+        svg.push('<text x="' + kx + '" y="' + (ky - (kl.length - 1) * 10 + 6) + '" text-anchor="middle" direction="rtl" font-size="15" fill="#221f1b">' +
+          kl.map(function (ln, li) { return '<tspan x="' + kx + '" dy="' + (li ? 20 : 0) + '">' + escapeHtml(ln) + '</tspan>'; }).join('') + '</text>');
+      }
+    }
+    // branches
+    for (var q = 0; q < n; q++) {
+      var p2 = branchPos[q];
+      var bl = wrapText(branches[q].label, 16);
+      var bw = Math.min(230, Math.max(120, (Math.max.apply(null, bl.map(function (x) { return x.length; })) || 10) * 11 + 34));
+      var bh = 34 + (bl.length - 1) * 24;
+      svg.push('<rect x="' + (p2.x - bw / 2) + '" y="' + (p2.y - bh / 2) + '" width="' + bw + '" height="' + bh + '" rx="16" fill="' + p2.color + '"/>');
+      svg.push('<text x="' + p2.x + '" y="' + (p2.y - (bl.length - 1) * 12 + 7) + '" text-anchor="middle" direction="rtl" font-size="18" font-weight="600" fill="#ffffff">' +
+        bl.map(function (ln, li) { return '<tspan x="' + p2.x + '" dy="' + (li ? 24 : 0) + '">' + escapeHtml(ln) + '</tspan>'; }).join('') + '</text>');
+    }
+    // root
+    var rl = wrapText(data.title || 'الموضوع', 14);
+    svg.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + rootR + '" fill="#221f1b"/>');
+    svg.push('<text x="' + cx + '" y="' + (cy - (rl.length - 1) * 13 + 8) + '" text-anchor="middle" direction="rtl" font-size="22" font-weight="700" fill="#faf7f1">' +
+      rl.map(function (ln, li) { return '<tspan x="' + cx + '" dy="' + (li ? 26 : 0) + '">' + escapeHtml(ln) + '</tspan>'; }).join('') + '</text>');
+    svg.push('</svg>');
+    host.innerHTML = svg.join('');
+  }
+
+  function downloadSvg(svgEl, filename) {
+    if (!svgEl) return;
+    var src = new XMLSerializer().serializeToString(svgEl);
+    var img = new Image();
+    var blob = new Blob([src], { type: 'image/svg+xml;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    img.onload = function () {
+      var canvas = document.createElement('canvas');
+      canvas.width = 2000; canvas.height = 1560;
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#faf7f1';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(function (b) {
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(b);
+        a.download = filename || 'mindmap.png';
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+      }, 'image/png');
+    };
+    img.onerror = function () { toast('مش قادر أطلع الصورة، جرّب من متصفح تاني.'); };
+    img.src = url;
+  }
+
   // ================================================================== STATE
 
-  var state = { doc: null, section: null, explain: {}, sentences: [], chunks: [], explainList: [], explainChunks: [] };
+  var state = { doc: null, section: null, explain: {}, sentences: [], chunks: [], explainList: [], explainChunks: [], paraTexts: [], focusCache: {} };
 
   function openDoc(doc, keepSectionId) {
     state.doc = doc;
@@ -915,6 +1179,7 @@
     body.innerHTML = '';
     state.sentences = [];
     state.chunks = [];
+    state.paraTexts = [];
     var paras = paragraphsOf(state.doc, sec);
     if (!paras.length) {
       body.innerHTML = '<p class="empty">مفيش نص مستخرج من الدرس ده. لو الملف مصور، الصق النص من الشاشة الأولى.</p>';
@@ -927,10 +1192,15 @@
         var h = document.createElement('p');
         h.className = 'heading-line';
         h.textContent = para.text;
-        body.appendChild(h);
+        var hb = document.createElement('div');
+        hb.className = 'para-block head';
+        hb.appendChild(paraBar(para.text));
+        hb.appendChild(h);
+        body.appendChild(hb);
         continue;
       }
       var el = document.createElement('p');
+      el.className = 'para-p';
       var sents = splitSentences(para.text);
       var chunk = { el: el, text: para.text, sentences: [], kind: 'text', active: -1 };
       for (var t = 0; t < sents.length; t++) {
@@ -953,8 +1223,29 @@
         idx++;
       }
       if (chunk.sentences.length) state.chunks.push(chunk);
-      body.appendChild(el);
+      var blockEl = document.createElement('div');
+      blockEl.className = 'para-block';
+      blockEl.appendChild(paraBar(para.text));
+      blockEl.appendChild(el);
+      body.appendChild(blockEl);
     }
+  }
+
+  function paraBar(text) {
+    var pi = state.paraTexts.push(text) - 1;
+    var bar = document.createElement('div');
+    bar.className = 'p-bar';
+    var acts = [['explain', 'شرح'], ['summary', 'تلخيص'], ['map', 'خريطة']];
+    for (var i = 0; i < acts.length; i++) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'p-act';
+      b.dataset.act = acts[i][0];
+      b.dataset.pi = String(pi);
+      b.textContent = acts[i][1];
+      bar.appendChild(b);
+    }
+    return bar;
   }
 
   function currentFilter() {
@@ -1030,12 +1321,21 @@
       title: { type: 'string', description: 'عنوان قصير للدرس' },
       key_points: { type: 'array', items: { type: 'string' } },
       explanation: { type: 'string' },
+      example: { type: 'string' },
       terms: {
         type: 'array',
         items: {
           type: 'object',
           properties: { term: { type: 'string' }, definition: { type: 'string' } },
           required: ['term', 'definition']
+        }
+      },
+      questions: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: { q: { type: 'string' }, a: { type: 'string' } },
+          required: ['q', 'a']
         }
       }
     },
@@ -1046,15 +1346,26 @@
     var langLine = lang === 'ar'
       ? 'اكتب كل الشرح بالعربي الفصيح المبسّط، حتى لو النص إنجليزي.'
       : 'اكتب الشرح بنفس لغة النص المرفق.';
-    return 'هذا نص درس من مادة دراسية. اشرحه لطالب يذاكر لوحده.\n' +
+    var deep = settings.depth !== 'normal';
+    var steps = deep
+      ? '- ابدأ بالفكرة الكبيرة في سطرين: إيه اللي الدرس ده بيقوله أصلاً.\n' +
+        '- فسّر ليه بيحصل كده، مش بس إيه اللي بيحصل. السبب والنتيجة.\n' +
+        '- قسّم الفكرة لأجزاء واشرح كل جزء في فقرة قصيرة.\n' +
+        '- اربط الجزء الجديد باللي قبله في الدرس لو ينفع.\n' +
+        '- اقفل بخلاصة سطرين.\n' +
+        '- من ٥ لـ٨ فقرات قصيرة.'
+      : '- من ٣ لـ٥ فقرات قصيرة، واضح ومباشر.';
+    return 'أنت مدرّس خصوصي شاطر، والطالب بيذاكر لوحده وعايز يفهم مش يحفظ.\n' +
       langLine + '\n' +
       'الشروط:\n' +
-      '- جمل قصيرة وواضحة، لأن الشرح هيتقرا بصوت عالي. ممنوع أي ماركداون أو رموز أو نقاط داخل حقل الشرح.\n' +
+      '- جمل قصيرة، لأن الشرح هيتقرا بصوت عالي. ممنوع أي ماركداون أو رموز أو نقاط جوه حقل الشرح.\n' +
       '- title: عنوان قصير للدرس (٦ كلمات كحد أقصى).\n' +
-      '- key_points: من ٤ لـ٦ نقاط أساسية، كل نقطة جملة واحدة قصيرة.\n' +
-      '- explanation: من ٣ لـ٦ فقرات قصيرة تشرح الفكرة بأسلوب بسيط مع مثال لو ينفع.\n' +
-      '- terms: المصطلحات المهمة اللي في النص (٠ لـ٦)، كل مصطلح مع تعريف قصير. لو مفيش، ارجع مصفوفة فاضية.\n' +
-      '- متضيفش معلومات من برّه النص إلا لو لازمة للفهم، وخلّيها في حدود.\n\n' +
+      '- key_points: من ٤ لـ٧ نقاط أساسية، كل نقطة جملة واحدة.\n' +
+      '- explanation (الشرح المتدرّج):\n' + steps + '\n' +
+      '- example: مثال واقعي واحد قصير يوضح الفكرة.\n' +
+      '- terms: من ٢ لـ٦ مصطلحات مهمة مع تعريف قصير لكل واحد.\n' +
+      '- questions: من ٤ لـ٦ أسئلة «اختبر نفسك» تغطي الدرس، وكل سؤال مع إجابة قصيرة في سطر.\n' +
+      '- متضيفش معلومات من برّه النص إلا لو لازمة للفهم، ونبّه عليها بكلمة «للتوضيح».\n\n' +
       'النص:\n"""\n' + text + '\n"""';
   }
 
@@ -1133,7 +1444,7 @@
       model: model,
       input: prompt,
       system_instruction: system,
-      generation_config: { max_output_tokens: 2600, thinking_level: 'low' },
+      generation_config: { max_output_tokens: settings.depth === 'normal' ? 2200 : 3600, thinking_level: 'low' },
       response_format: { type: 'text', mime_type: 'application/json', schema: SCHEMA },
       store: false
     }).catch(function (err) {
@@ -1183,6 +1494,8 @@
     var copy = $('#btn-copy');
     box.innerHTML = '';
     copy.classList.add('hidden');
+    var rb0 = $('#btn-read-explain');
+    if (rb0) rb0.classList.add('hidden');
     state.explainList = [];
     state.explainChunks = [];
     if (!sec) { box.innerHTML = '<p class="empty">اختار درس الأول.</p>'; return; }
@@ -1280,6 +1593,17 @@
       blk.appendChild(wrap);
       box.appendChild(blk);
     }
+    if (d.example) {
+      var eb = document.createElement('div');
+      eb.className = 'exp-block';
+      eb.innerHTML = '<span class="exp-label">مثال</span>';
+      var ep = document.createElement('p');
+      ep.className = 'exp-example';
+      ep.textContent = d.example;
+      eb.appendChild(ep);
+      box.appendChild(eb);
+      state.explainChunks.push({ el: ep, text: d.example, sentences: [{ text: d.example, el: ep }], kind: 'explain', active: -1 });
+    }
     if (Array.isArray(d.terms) && d.terms.length) {
       var tb = document.createElement('div');
       tb.className = 'exp-block';
@@ -1304,6 +1628,32 @@
       tb.appendChild(dl);
       box.appendChild(tb);
     }
+    if (Array.isArray(d.questions) && d.questions.length) {
+      var qb = document.createElement('div');
+      qb.className = 'exp-block';
+      qb.innerHTML = '<span class="exp-label">اختبر نفسك</span>';
+      var qa = document.createElement('div');
+      qa.className = 'qa';
+      d.questions.forEach(function (item) {
+        if (!item || !item.q) return;
+        var det = document.createElement('details');
+        var sm = document.createElement('summary');
+        sm.textContent = item.q;
+        var an = document.createElement('p');
+        an.textContent = item.a || '';
+        det.appendChild(sm);
+        det.appendChild(an);
+        qa.appendChild(det);
+        state.explainChunks.push({ el: det, text: item.q + (item.a ? '. الإجابة: ' + item.a : ''), sentences: [{ text: item.q, el: sm }], kind: 'explain', active: -1 });
+      });
+      qb.appendChild(qa);
+      box.appendChild(qb);
+    }
+    var readBtn = $('#btn-read-explain');
+    if (readBtn) {
+      readBtn.classList.remove('hidden');
+      readBtn.onclick = function () { ttsStart(state.explainChunks, 'explain', 0); };
+    }
     copy.classList.remove('hidden');
     copy.onclick = function () {
       var plain = (d.title ? d.title + '\n\n' : '') +
@@ -1325,25 +1675,71 @@
     for (var j = 0; j < tabs.length; j++) tabs[j].classList.toggle('is-active', tabs[j].dataset.pane === name);
   }
 
-  function fillVoiceControls() {
-    var sel = $('#tts-voice');
-    sel.innerHTML = '';
-    for (var i = 0; i < GEMINI_VOICES.length; i++) {
-      var o = document.createElement('option');
-      o.value = GEMINI_VOICES[i][0];
-      o.textContent = GEMINI_VOICES[i][1];
-      sel.appendChild(o);
+  var SAMPLE_TEXT = 'الخلية هي أصغر وحدة تركيبية ووظيفية في جسم الكائن الحي. وجواها نواة فيها المادة الوراثية.';
+
+  function sampleVoice(name) {
+    settings.ttsVoice = name;
+    $('#tts-voice').value = name;
+    markVoiceRows();
+    saveSettings();
+    applyVoiceForm();
+    if (!settings.key) {
+      toast('العينة دي بصوت الجهاز — صوت Gemini محتاج المفتاح.', 5000);
+      settings.voiceEngine = 'device';
+    } else {
+      settings.voiceEngine = 'gemini';
     }
-    sel.value = settings.ttsVoice || 'Kore';
+    tts.disabled = false;
+    ttsStart([{ text: SAMPLE_TEXT, el: null, sentences: [], active: -1 }], 'sample', 0);
+  }
+
+  function markVoiceRows() {
+    var rows = document.querySelectorAll('.voice-row');
+    for (var i = 0; i < rows.length; i++) rows[i].classList.toggle('is-on', rows[i].dataset.voice === settings.ttsVoice);
+  }
+
+  function fillVoiceControls() {
+    var list = $('#voice-list');
+    list.innerHTML = '';
+    for (var i = 0; i < GEMINI_VOICES.length; i++) {
+      (function (v) {
+        var row = document.createElement('div');
+        row.className = 'voice-row' + (v[0] === settings.ttsVoice ? ' is-on' : '');
+        row.dataset.voice = v[0];
+        var name = document.createElement('span');
+        name.className = 'v-name';
+        name.textContent = v[1];
+        var play = document.createElement('button');
+        play.type = 'button';
+        play.className = 'v-play';
+        play.textContent = '▶';
+        play.setAttribute('aria-label', 'اسمع عينة ' + v[0]);
+        play.addEventListener('click', function (ev) {
+          ev.stopPropagation();
+          sampleVoice(v[0]);
+        });
+        row.appendChild(name);
+        row.appendChild(play);
+        row.addEventListener('click', function () {
+          settings.ttsVoice = v[0];
+          $('#tts-voice').value = v[0];
+          markVoiceRows();
+          saveSettings();
+        });
+        list.appendChild(row);
+      })(GEMINI_VOICES[i]);
+    }
+    $('#tts-voice').value = settings.ttsVoice || 'Kore';
     $('#tts-model').value = settings.ttsModel || 'gemini-3.8-flash-tts';
     $('#tts-accent').value = settings.ttsAccent || 'auto';
+    if ($('#depth')) $('#depth').value = settings.depth || 'deep';
     var eng = settings.voiceEngine === 'device' ? 'device' : 'gemini';
     document.getElementById(eng === 'gemini' ? 'eng-gemini' : 'eng-device').checked = true;
     updateEngineNote();
     quota.resetLabel = nextResetLabel();
     renderQuotaNote();
     idbCount().then(function (n) {
-      $('#audio-cache-note').textContent = n ? (n + ' جملة صوت محفوظة على الجهاز، مش هتتكلف طلبات تاني.') : 'مفيش أصوات محفوظة لسه.';
+      $('#audio-cache-note').textContent = n ? (n + ' فقرة صوت محفوظة على الجهاز، مش هتتكلف طلبات تاني.') : 'مفيش أصوات محفوظة لسه.';
     });
   }
 
@@ -1351,7 +1747,7 @@
     var eng = document.querySelector('input[name="engine"]:checked');
     var isGem = !eng || eng.value === 'gemini';
     $('#engine-note').textContent = isGem
-      ? 'صوت Gemini: جودة عالية، شغال بمفتاحك، ومجاني في الطبقة المجانية. أول مرة بس بيسأل، بعد كده بيتحفظ على جهازك.'
+      ? 'صوت Gemini: جودة عالية، شغال بمفتاحك، ومجاني في الطبقة المجانية. اللهجة بتتحدد من نص المادة + اختيار «النطق» تحت؛ أصوات جوجل نفسها مش مخصصة لمصر، بس الموديل بيدعم النطق المصري.'
       : 'صوت الجهاز: مجاني من غير أي حد، بس جودته على حسب صوت العربي المتسطّب على الجهاز.';
     $('#tts-voice').disabled = !isGem;
     $('#tts-model').disabled = !isGem;
@@ -1364,6 +1760,7 @@
     settings.ttsVoice = $('#tts-voice').value || 'Kore';
     settings.ttsModel = $('#tts-model').value || 'gemini-3.8-flash-tts';
     settings.ttsAccent = $('#tts-accent').value || 'auto';
+    if ($('#depth')) settings.depth = $('#depth').value || 'deep';
     saveSettings();
   }
 
@@ -1487,6 +1884,16 @@
       searchTimer = setTimeout(doSearch, 180);
     });
     $('#btn-range').addEventListener('click', makeRangeSection);
+    $('#reader-body').addEventListener('click', function (ev) {
+      var btn = ev.target.closest ? ev.target.closest('.p-act') : null;
+      if (!btn) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      var text = state.paraTexts[Number(btn.dataset.pi)] || '';
+      if (!text) return;
+      var labels = { explain: 'شرح الفقرة', summary: 'تلخيص الفقرة', map: 'خريطة ذهنية' };
+      runFocus(btn.dataset.act, text, labels[btn.dataset.act] || '');
+    });
     $('#btn-explain').addEventListener('click', function () { if (state.section) explainSection(state.section); setPaneIfMobile('explain'); });
     document.querySelectorAll('.tab').forEach(function (t) {
       t.addEventListener('click', function () { setPane(t.dataset.pane); });

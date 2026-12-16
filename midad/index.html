@@ -136,7 +136,10 @@
       <section class="pane pane-explain" id="pane-explain" data-pane="explain">
         <div class="pane-head">
           <h2>الشرح</h2>
-          <button type="button" class="btn btn-ghost small hidden" id="btn-copy">انسخ</button>
+          <div class="row" style="gap:6px">
+            <button type="button" class="btn btn-soft small hidden" id="btn-read-explain">اقرأ الشرح</button>
+            <button type="button" class="btn btn-ghost small hidden" id="btn-copy">انسخ</button>
+          </div>
         </div>
         <div id="explain-body">
           <p class="empty">اختار درس واضغط «اشرحلي الدرس».</p>
@@ -218,8 +221,9 @@
       <p class="muted small" id="engine-note">صوت Gemini بيشتغل بمفتاحك وبيدي جودة أعلى بكتير، ومجاني في الطبقة المجانية.</p>
 
       <div class="field-sub">
-        <label for="tts-voice">صوت Gemini</label>
-        <select id="tts-voice"></select>
+        <label>صوت Gemini — دوس ▶ تسمع عينة وتختاره</label>
+        <input type="hidden" id="tts-voice" value="Kore">
+        <div id="voice-list" class="voice-list"></div>
       </div>
       <div class="field-sub">
         <label for="tts-model">موديل الصوت</label>
@@ -242,6 +246,14 @@
       </div>
       <p class="muted small" id="audio-cache-note"></p>
       <p class="muted small" id="quota-note"></p>
+    </div>
+
+    <div class="field">
+      <label for="depth">عمق الشرح</label>
+      <select id="depth">
+        <option value="deep">شرح متعمّق (مدرّس خصوصي)</option>
+        <option value="normal">شرح سريع ومختصر</option>
+      </select>
     </div>
 
     <div class="field">
