@@ -1255,7 +1255,9 @@
     ttsStop(true);
     tts.list = [];
     $('#section-title').textContent = sec.title;
-    $('#section-meta').textContent = 'صفحة ' + sec.page;
+    $('#section-meta').textContent = (docOcrDone(sec) && sec.words)
+      ? sec.words.toLocaleString('ar-EG') + ' كلمة · من صورة الصفحة'
+      : 'من صورة الصفحة';
     var body = $('#reader-body');
     state.sentences = [];
     state.chunks = [];
