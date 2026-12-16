@@ -209,6 +209,40 @@
       </select>
     </div>
 
+    <div class="field voice-box">
+      <label>الصوت اللي بيقرا</label>
+      <div class="seg" role="radiogroup">
+        <label class="seg-item"><input type="radio" name="engine" value="gemini" id="eng-gemini"><span>Gemini</span></label>
+        <label class="seg-item"><input type="radio" name="engine" value="device" id="eng-device"><span>صوت الجهاز</span></label>
+      </div>
+      <p class="muted small" id="engine-note">صوت Gemini بيشتغل بمفتاحك وبيدي جودة أعلى بكتير، ومجاني في الطبقة المجانية.</p>
+
+      <div class="field-sub">
+        <label for="tts-voice">صوت Gemini</label>
+        <select id="tts-voice"></select>
+      </div>
+      <div class="field-sub">
+        <label for="tts-model">موديل الصوت</label>
+        <select id="tts-model">
+          <option value="gemini-3.8-flash-tts">Gemini 3.8 Flash TTS (أفضل جودة)</option>
+          <option value="gemini-3.8-flash-lite-tts">Gemini 3.8 Flash-Lite TTS (أسرع)</option>
+        </select>
+      </div>
+      <div class="field-sub">
+        <label for="tts-accent">النطق</label>
+        <select id="tts-accent">
+          <option value="auto">طبيعي زي النص</option>
+          <option value="eg">مصري</option>
+          <option value="msa">فصحى واضحة</option>
+        </select>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button type="button" class="btn btn-soft small" id="btn-sample">اسمع عينة</button>
+        <button type="button" class="btn btn-ghost small" id="btn-clear-audio">امسح الأصوات المحفوظة</button>
+      </div>
+      <p class="muted small" id="audio-cache-note"></p>
+    </div>
+
     <div class="field">
       <label for="lang">لغة الشرح</label>
       <select id="lang">

@@ -407,3 +407,12 @@ main { padding: 0 0 132px; }
   .pane-explain { grid-column: 3; position: sticky; top: 62px; }
   .pane-reader { grid-column: 2; }
 }
+
+/* voice settings */
+.seg { display: flex; gap: 6px; margin: 8px 0 10px; }
+.seg-item { flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); cursor: pointer; font-size: 13px; }
+.seg-item input { accent-color: var(--accent); }
+.seg-item:has(input:checked) { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); font-weight: 600; }
+.field-sub { margin: 10px 0; }
+.field-sub > label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; }
+.player-engine { font-size: 10.5px; color: var(--accent-deep); font-weight: 500; }

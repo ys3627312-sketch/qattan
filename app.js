@@ -10,7 +10,8 @@
   var $ = function (s) { return document.querySelector(s); };
 
   // ---------------------------------------------------------------- settings
-  var settings = { key: '', model: 'gemini-4-hydrogen', lang: 'auto', rate: 1, voice: '' };
+  var settings = { key: '', model: 'gemini-4-hydrogen', lang: 'auto', rate: 1, voice: '',
+    voiceEngine: 'gemini', ttsVoice: 'Kore', ttsModel: 'gemini-3.8-flash-tts', ttsAccent: 'auto' };
 
   function loadSettings() {
     try {
@@ -23,6 +24,10 @@
           if (typeof s.lang === 'string') settings.lang = s.lang;
           if (s.rate) settings.rate = Number(s.rate) || 1;
           if (typeof s.voice === 'string') settings.voice = s.voice;
+          if (typeof s.voiceEngine === 'string') settings.voiceEngine = s.voiceEngine;
+          if (typeof s.ttsVoice === 'string') settings.ttsVoice = s.ttsVoice;
+          if (typeof s.ttsModel === 'string') settings.ttsModel = s.ttsModel;
+          if (typeof s.ttsAccent === 'string') settings.ttsAccent = s.ttsAccent;
         }
       }
     } catch (e) { /* ignore */ }
@@ -34,12 +39,12 @@
 
   // -------------------------------------------------------------------- toast
   var toastTimer = null;
-  function toast(msg) {
+  function toast(msg, ms) {
     var el = $('#toast');
     el.textContent = msg;
     el.classList.remove('hidden');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.add('hidden'); }, 3200);
+    toastTimer = setTimeout(function () { el.classList.add('hidden'); }, ms || 3200);
   }
 
   // ------------------------------------------------------------------ helpers
@@ -326,8 +331,18 @@
   // ===================================================================== TTS
 
   var tts = {
-    list: [], i: 0, kind: null, playing: false, gen: 0, paused: false, voice: null
+    list: [], i: 0, kind: null, playing: false, gen: 0, paused: false, voice: null,
+    engine: 'device', audio: null, url: null, pending: {}, disabled: false, status: '', warned: false
   };
+
+  var GEMINI_VOICES = [
+    ['Kore', 'Kore — رصين وواضح'], ['Sulafat', 'Sulafat — دافي'], ['Achernar', 'Achernar — ناعم'],
+    ['Charon', 'Charon — معلوماتي'], ['Aoede', 'Aoede — خفيف'], ['Leda', 'Leda — شبابي'],
+    ['Orus', 'Orus — حازم'], ['Puck', 'Puck — حيوي'], ['Zephyr', 'Zephyr — مشرق'],
+    ['Sadaltager', 'Sadaltager — مثقف'], ['Algenib', 'Algenib — خشن'], ['Despina', 'Despina — هادي'],
+    ['Erinome', 'Erinome — صافي'], ['Gacrux', 'Gacrux — ناضج'], ['Achird', 'Achird — ودود'],
+    ['Vindemiatrix', 'Vindemiatrix — لطيف'], ['Schedar', 'Schedar — متساوي'], ['Umbriel', 'Umbriel — مسترخي']
+  ];
 
   function pickVoice() {
     var voices = window.speechSynthesis ? window.speechSynthesis.getVoices() : [];
@@ -384,26 +399,264 @@
     tts.gen++;
     tts.playing = false;
     tts.paused = false;
+    tts.status = '';
+    if (tts.audio) {
+      try { tts.audio.pause(); } catch (e) { /* ignore */ }
+      try { tts.audio.removeAttribute('src'); } catch (e) { /* ignore */ }
+    }
+    if (tts.url) { URL.revokeObjectURL(tts.url); tts.url = null; }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     clearHighlight();
     updatePlayer();
     if (!quiet) { tts.i = 0; }
   }
 
+  function useGemini() {
+    return !!(settings.key && settings.voiceEngine !== 'device' && !tts.disabled);
+  }
+
   function ttsStart(list, kind, fromIdx) {
     if (!list || !list.length) { toast('مفيش نص يتقرا هنا.'); return; }
-    if (!window.speechSynthesis) { toast('المتصفح ده مش بيدعم القراءة الصوتية.'); return; }
     ttsStop(true);
     tts.list = list;
     tts.kind = kind;
     tts.i = fromIdx || 0;
     tts.playing = true;
     tts.paused = false;
-    tts.voice = pickVoice();
-    if (!tts.voice && !tts.warned) {
-      tts.warned = true;
-      toast('مفيش صوت عربي على الجهاز — هيتقرا بالصوت الافتراضي.');
+    tts.engine = useGemini() ? 'gemini' : 'device';
+    if (tts.engine === 'device') {
+      if (!window.speechSynthesis) { toast('المتصفح ده مش بيدعم القراءة الصوتية.'); tts.playing = false; return; }
+      tts.voice = pickVoice();
+      if (!tts.voice && !tts.warned) {
+        tts.warned = true;
+        toast('مفيش صوت عربي على الجهاز — هيتقرا بالصوت الافتراضي.');
+      }
+      speakCurrent();
+    } else {
+      playGemini();
     }
+  }
+
+  // ---------- Gemini TTS: real neural Arabic voice, cached in the browser ----------
+  var TTS_CACHE_DB = 'midad-audio';
+
+  function idbOpen() {
+    return new Promise(function (resolve, reject) {
+      var rq = indexedDB.open(TTS_CACHE_DB, 1);
+      rq.onupgradeneeded = function () { rq.result.createObjectStore('audio'); };
+      rq.onsuccess = function () { resolve(rq.result); };
+      rq.onerror = function () { reject(rq.error); };
+    });
+  }
+  function idbGet(k) {
+    return idbOpen().then(function (db) {
+      return new Promise(function (resolve) {
+        var rq = db.transaction('audio', 'readonly').objectStore('audio').get(k);
+        rq.onsuccess = function () { resolve(rq.result && rq.result.blob ? rq.result.blob : null); };
+        rq.onerror = function () { resolve(null); };
+      });
+    }).catch(function () { return null; });
+  }
+  function idbPut(k, blob) {
+    return idbOpen().then(function (db) {
+      db.transaction('audio', 'readwrite').objectStore('audio').put({ blob: blob, at: Date.now() }, k);
+    }).catch(function () { /* ignore */ });
+  }
+  function idbCount() {
+    return idbOpen().then(function (db) {
+      return new Promise(function (resolve) {
+        var rq = db.transaction('audio', 'readonly').objectStore('audio').count();
+        rq.onsuccess = function () { resolve(rq.result); };
+        rq.onerror = function () { resolve(0); };
+      });
+    }).catch(function () { return 0; });
+  }
+  function idbClear() {
+    return idbOpen().then(function (db) {
+      db.transaction('audio', 'readwrite').objectStore('audio').clear();
+    }).catch(function () { /* ignore */ });
+  }
+
+  function styleHint() {
+    if (settings.ttsAccent === 'eg') return 'natural Egyptian Arabic narration, clear and unhurried';
+    if (settings.ttsAccent === 'msa') return 'clear formal Arabic narration, measured pace';
+    return 'clear natural narration for studying, unhurried';
+  }
+
+  function b64ToBytes(b64) {
+    var bin = atob(b64);
+    var out = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  function wavFromPcm(bytes, rate, channels) {
+    rate = rate || 24000;
+    channels = channels || 1;
+    var header = new ArrayBuffer(44);
+    var v = new DataView(header);
+    var write = function (off, str) { for (var i = 0; i < str.length; i++) v.setUint8(off + i, str.charCodeAt(i)); };
+    write(0, 'RIFF'); v.setUint32(4, 36 + bytes.length, true); write(8, 'WAVE');
+    write(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+    v.setUint16(22, channels, true); v.setUint32(24, rate, true);
+    v.setUint32(28, rate * channels * 2, true); v.setUint16(32, channels * 2, true);
+    v.setUint16(34, 16, true); write(36, 'data'); v.setUint32(40, bytes.length, true);
+    return new Blob([header, bytes], { type: 'audio/wav' });
+  }
+
+  function extractAudio(data) {
+    var steps = (data && data.steps) || [];
+    for (var i = 0; i < steps.length; i++) {
+      var st = steps[i];
+      if (!st || st.type !== 'model_output') continue;
+      var content = st.content || [];
+      for (var j = 0; j < content.length; j++) {
+        var c = content[j];
+        if (c && c.type === 'audio' && c.data) return { data: c.data, mime: c.mime_type || 'audio/wav' };
+        if (c && c.inlineData && c.inlineData.data) return { data: c.inlineData.data, mime: c.inlineData.mimeType || 'audio/wav' };
+        if (c && c.inline_data && c.inline_data.data) return { data: c.inline_data.data, mime: c.inline_data.mime_type || 'audio/wav' };
+      }
+    }
+    var cands = (data && data.candidates) || [];
+    for (var k = 0; k < cands.length; k++) {
+      var parts = (cands[k].content && cands[k].content.parts) || [];
+      for (var m = 0; m < parts.length; m++) {
+        var pd = parts[m].inlineData || parts[m].inline_data;
+        if (pd && pd.data) return { data: pd.data, mime: pd.mimeType || pd.mime_type || 'audio/wav' };
+      }
+    }
+    return null;
+  }
+
+  function audioBlob(audio) {
+    var bytes = b64ToBytes(audio.data);
+    if (/l16|pcm|raw/i.test(audio.mime)) return wavFromPcm(bytes, 24000, 1);
+    if (/wav|wave/i.test(audio.mime)) return new Blob([bytes], { type: 'audio/wav' });
+    if (/mp3|mpeg/i.test(audio.mime)) return new Blob([bytes], { type: 'audio/mpeg' });
+    if (/ogg|opus/i.test(audio.mime)) return new Blob([bytes], { type: 'audio/ogg' });
+    return new Blob([bytes], { type: audio.mime || 'audio/wav' });
+  }
+
+  function fetchTts(text) {
+    var body = {
+      model: settings.ttsModel || 'gemini-3.8-flash-tts',
+      input: [{
+        type: 'user_input',
+        content: [{ type: 'text', text: text, annotations: [{ type: 'speech_metadata', style: styleHint() }] }]
+      }],
+      response_format: { type: 'audio' },
+      generation_config: { speech_config: [{ voice: settings.ttsVoice || 'Kore' }] },
+      store: false
+    };
+    return postJson(API_URL, body).catch(function (err) {
+      if (!err || !err.retryLegacy) throw err;
+      var model = settings.ttsModel || 'gemini-3.8-flash-tts';
+      return postJson('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+        contents: [{ parts: [{ text: text }] }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: settings.ttsVoice || 'Kore' } } }
+        }
+      });
+    }).then(function (r) {
+      var audio = extractAudio(r.data);
+      if (!audio) throw new Error('مفيش صوت في الرد.');
+      return audioBlob(audio);
+    });
+  }
+
+  function audioKey(text) {
+    return [settings.ttsModel, settings.ttsVoice, settings.ttsAccent, text].join('|');
+  }
+
+  function getAudio(text) {
+    var k = audioKey(text);
+    var hit = tts.pending[k];
+    if (hit) return hit;
+    var p = idbGet(k).then(function (blob) {
+      if (blob) return blob;
+      return fetchTts(text).then(function (b) { idbPut(k, b); return b; });
+    });
+    tts.pending[k] = p;
+    p.then(function () { delete tts.pending[k]; }, function () { delete tts.pending[k]; });
+    return p;
+  }
+
+  function prefetch(idx) {
+    if (!tts.list[idx]) return;
+    getAudio(tts.list[idx].text).catch(function () { /* ignore */ });
+  }
+
+  function markCurrent(item) {
+    clearHighlight();
+    if (item.el) {
+      item.el.classList.add('is-speaking');
+      var r = item.el.getBoundingClientRect();
+      if (r.top < 80 || r.bottom > window.innerHeight - 110) item.el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    }
+    updatePlayer();
+  }
+
+  function playGemini() {
+    if (!tts.playing) return;
+    var gen = tts.gen;
+    var item = tts.list[tts.i];
+    if (!item) {
+      tts.playing = false;
+      tts.status = '';
+      clearHighlight();
+      updatePlayer();
+      toast('خلص.');
+      return;
+    }
+    markCurrent(item);
+    tts.status = 'بجهّز الصوت…';
+    updatePlayer();
+    getAudio(item.text).then(function (blob) {
+      if (gen !== tts.gen || !tts.playing) return;
+      var url = URL.createObjectURL(blob);
+      var audio = tts.audio || new Audio();
+      tts.audio = audio;
+      if (tts.url) URL.revokeObjectURL(tts.url);
+      tts.url = url;
+      audio.src = url;
+      audio.playbackRate = Number(settings.rate) || 1;
+      audio.onended = function () {
+        if (gen !== tts.gen) return;
+        tts.i++;
+        playGemini();
+      };
+      audio.onerror = function () { fallbackToDevice('الصوت مش راضي يشتغل.'); };
+      tts.status = '';
+      updatePlayer();
+      audio.play().then(function () {
+        prefetch(tts.i + 1);
+        prefetch(tts.i + 2);
+      }).catch(function () { fallbackToDevice('المتصفح منع تشغيل الصوت، دوس تشغيل تاني.'); });
+    }).catch(function (err) {
+      if (gen !== tts.gen) return;
+      fallbackToDevice(audioErrorMessage(err));
+    });
+  }
+
+  function audioErrorMessage(err) {
+    var st = err && err.status;
+    if (st === 429) return 'حد صوت Gemini خلص دلوقتي. هكمل بصوت الجهاز.';
+    if (st === 403 || st === 400) return 'المفتاح مش مسموح له بموديل الصوت ده. هكمل بصوت الجهاز.';
+    if (st === 404) return 'موديل الصوت مش متاح للمفتاح ده. هكمل بصوت الجهاز.';
+    return 'صوت Gemini وقع. هكمل بصوت الجهاز.';
+  }
+
+  function fallbackToDevice(msg) {
+    if (tts.engine === 'device' && !msg) return;
+    tts.engine = 'device';
+    if (settings.key && settings.voiceEngine !== 'device' && !tts.disabled) {
+      tts.disabled = true;
+      tts.lastNoticeAt = Date.now();
+      toast(msg || 'هكمل بصوت الجهاز.', 6000);
+    }
+    if (!tts.playing) return;
+    tts.voice = pickVoice();
     speakCurrent();
   }
 
@@ -411,18 +664,13 @@
     var gen = tts.gen;
     if (!tts.playing) return;
     var item = tts.list[tts.i];
-    if (!item) { ttsStop(true); toast('خلص الدرس.'); return; }
-    clearHighlight();
-    if (item.el) {
-      item.el.classList.add('is-speaking');
-      if (tts.kind === 'text' && item.el.scrollIntoView) {
-        var r = item.el.getBoundingClientRect();
-        if (r.top < 80 || r.bottom > window.innerHeight - 110) {
-          item.el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        }
-      }
+    if (!item) {
+      ttsStop(true);
+      if (!tts.lastNoticeAt || Date.now() - tts.lastNoticeAt > 5000) toast('خلص الدرس.');
+      return;
     }
-    updatePlayer();
+    markCurrent(item);
+    tts.status = '';
     var chunks = chunkText(item.text, 220);
     speakChunks(chunks, 0, gen);
   }
@@ -451,14 +699,18 @@
   function updatePlayer() {
     var play = $('#btn-play');
     if (!play) return;
-    $('#icon-play').classList.toggle('hidden', tts.playing && !tts.paused);
-    $('#icon-pause').classList.toggle('hidden', !(tts.playing && !tts.paused));
+    var running = tts.playing && !tts.paused;
+    $('#icon-play').classList.toggle('hidden', running);
+    $('#icon-pause').classList.toggle('hidden', !running);
     var state = $('#player-state');
     var what = $('#player-what');
-    if (tts.playing) state.textContent = 'بيتقرا… ' + (tts.i + 1) + '/' + tts.list.length;
+    if (tts.status) state.textContent = tts.status;
+    else if (running) state.textContent = 'بيتقرا… ' + (tts.i + 1) + '/' + tts.list.length;
     else if (tts.paused) state.textContent = 'واقف مؤقتاً';
     else state.textContent = 'جاهز';
-    what.textContent = tts.kind === 'explain' ? 'الشرح' : 'النص';
+    var label = tts.kind === 'explain' ? 'الشرح' : 'النص';
+    if (tts.engine === 'gemini') label += ' · Gemini';
+    what.textContent = label;
   }
 
   // ================================================================== STATE
@@ -970,11 +1222,52 @@
     for (var j = 0; j < tabs.length; j++) tabs[j].classList.toggle('is-active', tabs[j].dataset.pane === name);
   }
 
+  function fillVoiceControls() {
+    var sel = $('#tts-voice');
+    sel.innerHTML = '';
+    for (var i = 0; i < GEMINI_VOICES.length; i++) {
+      var o = document.createElement('option');
+      o.value = GEMINI_VOICES[i][0];
+      o.textContent = GEMINI_VOICES[i][1];
+      sel.appendChild(o);
+    }
+    sel.value = settings.ttsVoice || 'Kore';
+    $('#tts-model').value = settings.ttsModel || 'gemini-3.8-flash-tts';
+    $('#tts-accent').value = settings.ttsAccent || 'auto';
+    var eng = settings.voiceEngine === 'device' ? 'device' : 'gemini';
+    document.getElementById(eng === 'gemini' ? 'eng-gemini' : 'eng-device').checked = true;
+    updateEngineNote();
+    idbCount().then(function (n) {
+      $('#audio-cache-note').textContent = n ? (n + ' جملة صوت محفوظة على الجهاز، مش هتتكلف طلبات تاني.') : 'مفيش أصوات محفوظة لسه.';
+    });
+  }
+
+  function updateEngineNote() {
+    var eng = document.querySelector('input[name="engine"]:checked');
+    var isGem = !eng || eng.value === 'gemini';
+    $('#engine-note').textContent = isGem
+      ? 'صوت Gemini: جودة عالية، شغال بمفتاحك، ومجاني في الطبقة المجانية. أول مرة بس بيسأل، بعد كده بيتحفظ على جهازك.'
+      : 'صوت الجهاز: مجاني من غير أي حد، بس جودته على حسب صوت العربي المتسطّب على الجهاز.';
+    $('#tts-voice').disabled = !isGem;
+    $('#tts-model').disabled = !isGem;
+    $('#tts-accent').disabled = !isGem;
+  }
+
+  function applyVoiceForm() {
+    var eng = document.querySelector('input[name="engine"]:checked');
+    settings.voiceEngine = eng ? eng.value : 'gemini';
+    settings.ttsVoice = $('#tts-voice').value || 'Kore';
+    settings.ttsModel = $('#tts-model').value || 'gemini-3.8-flash-tts';
+    settings.ttsAccent = $('#tts-accent').value || 'auto';
+    saveSettings();
+  }
+
   function openSettings() {
     $('#api-key').value = settings.key || '';
     $('#model').value = settings.model;
     if (!$('#model').value) $('#model').value = 'gemini-4-hydrogen';
     $('#lang').value = settings.lang;
+    fillVoiceControls();
     $('#key-state').textContent = settings.key ? 'مفتاح محفوظ (…' + settings.key.slice(-4) + ')' : 'مفيش مفتاح محفوظ';
     var dlg = $('#settings');
     if (dlg.showModal) dlg.showModal(); else dlg.setAttribute('open', '');
@@ -1097,14 +1390,29 @@
 
     // player
     $('#btn-play').addEventListener('click', function () {
-      if (tts.playing) { ttsStop(true); tts.paused = true; updatePlayer(); return; }
-      var isExplain = currentPaneName() === 'explain' && state.explainList.length;
-      if (tts.paused && tts.list.length) {
-        tts.playing = true;
-        tts.paused = false;
-        speakCurrent();
+      if (tts.playing) {
+        if (tts.engine === 'gemini' && tts.audio) {
+          try { tts.audio.pause(); } catch (e) { /* ignore */ }
+        } else {
+          ttsStop(true);
+        }
+        tts.playing = false;
+        tts.paused = true;
+        updatePlayer();
         return;
       }
+      if (tts.paused && tts.list.length) {
+        tts.paused = false;
+        tts.playing = true;
+        if (tts.engine === 'gemini' && tts.audio && tts.audio.src) {
+          tts.audio.play().catch(function () { playGemini(); });
+        } else {
+          speakCurrent();
+        }
+        updatePlayer();
+        return;
+      }
+      var isExplain = currentPaneName() === 'explain' && state.explainList.length;
       if (isExplain) ttsStart(state.explainList, 'explain', 0);
       else ttsStart(state.sentences, 'text', 0);
     });
@@ -1112,6 +1420,7 @@
     $('#rate').addEventListener('change', function () {
       settings.rate = Number($('#rate').value) || 1;
       saveSettings();
+      if (tts.engine === 'gemini' && tts.audio) { tts.audio.playbackRate = settings.rate; return; }
       if (tts.playing) { var i = tts.i; var l = tts.list; var k = tts.kind; ttsStart(l, k, i); }
     });
     $('#voice').addEventListener('change', function () {
@@ -1132,6 +1441,7 @@
       settings.key = ($('#api-key').value || '').trim();
       settings.model = $('#model').value || 'gemini-4-hydrogen';
       settings.lang = $('#lang').value;
+      applyVoiceForm();
       saveSettings();
       $('#key-state').textContent = settings.key ? 'مفتاح محفوظ (…' + settings.key.slice(-4) + ')' : 'مفيش مفتاح محفوظ';
       toast('اتحفظ.');
@@ -1139,6 +1449,27 @@
         var entry = state.explain[state.section.id];
         if (!entry || entry.error || !entry.data) renderExplain(state.section);
       }
+    });
+    document.querySelectorAll('input[name="engine"]').forEach(function (r) {
+      r.addEventListener('change', updateEngineNote);
+    });
+    $('#btn-sample').addEventListener('click', function () {
+      applyVoiceForm();
+      tts.disabled = false;
+      var wasEngine = settings.voiceEngine;
+      if (!settings.key) {
+        toast('العينة دي بصوت الجهاز — صوت Gemini محتاج المفتاح.');
+        settings.voiceEngine = 'device';
+      }
+      ttsStart([{ text: 'الخلية هي أصغر وحدة تركيبية ووظيفية في جسم الكائن الحي.', el: null }], 'sample', 0);
+      settings.voiceEngine = wasEngine;
+    });
+    $('#btn-clear-audio').addEventListener('click', function () {
+      idbClear().then(function () {
+        tts.pending = {};
+        $('#audio-cache-note').textContent = 'مفيش أصوات محفوظة لسه.';
+        toast('الأصوات المحفوظة اتمسحت.');
+      });
     });
     $('#btn-clear-key').addEventListener('click', function () {
       settings.key = '';
