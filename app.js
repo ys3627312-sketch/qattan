@@ -878,7 +878,7 @@
     required: ['title', 'branches']
   };
 
-  function askModel(prompt, system, schema, maxTokens) {
+  function askModel(prompt, system, schema, maxTokens, opts) {
     var model = settings.model || 'gemini-4-hydrogen';
     var body = {
       model: model,
@@ -889,7 +889,7 @@
     };
     if (schema) body.response_format = { type: 'text', mime_type: 'application/json', schema: schema };
     bumpQuota('text');
-    return postJson(API_URL, body).catch(function (err) {
+    return postJson(API_URL, body, opts).catch(function (err) {
       if (!err || !err.retryLegacy) throw err;
       var legacy = {
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
@@ -900,7 +900,7 @@
         legacy.generationConfig.responseMimeType = 'application/json';
         legacy.generationConfig.responseSchema = legacySchema(schema);
       }
-      return postJson('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', legacy);
+      return postJson('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', legacy, opts);
     }).then(function (r) {
       var txt = extractText(r.data);
       if (!txt) throw new Error('الرد جه فاضي. جرّب تاني.');
@@ -1770,16 +1770,235 @@
     return out.join('\n').trim();
   }
 
-  function apiError(status, data) {
-    var msg = (data && (data.error && (data.error.message || data.error.status))) || '';
-    if (msg) msg = '[' + status + '] ' + msg;
-    if (status === 400) return 'المفتاح أو الطلب مرفوض. اتأكد إن المفتاح مكتوب صح وإن الـ Generative Language API مفعّل في المشروع. ' + msg;
-    if (status === 401 || status === 403) return 'المفتاح مش مسموح له يستخدم الموديل ده. جرّب مفتاح تاني من AI Studio أو غيّر الموديل من الإعدادات. ' + msg;
-    if (status === 404) return 'الموديل مش موجود للمفتاح ده. غيّر الموديل من الإعدادات. ' + msg;
-    if (status === 429) return 'الحد المجاني خلص دلوقتي. استنى شوية وجرّب تاني، أو غيّر الموديل من الإعدادات. ' + msg;
-    if (status >= 500) return 'جوجل عندها مشكلة دلوقتي. جرّب بعد دقيقة. ' + msg;
-    return 'حصل خطأ (' + status + '). ' + msg;
+  // ============================================ Gemini: self-healing calls
+
+  var gemState = { keyModels: null, keyModelsAt: 0, dead: {}, last: null };
+  var failCache = {};
+
+  var MODEL_PREF = [
+    'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash-lite',
+    'gemini-flash-8b', 'gemini-flash-latest', 'gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.5-flash-lite'
+  ];
+
+  function waitMs(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function modelFromUrl(url) {
+    var m = String(url || '').match(/\/models\/([^:\/]+):generateContent/);
+    return m ? decodeURIComponent(m[1]) : '';
   }
+
+  function withModel(url, body, model) {
+    var u = String(url || '');
+    if (u.indexOf(':generateContent') >= 0) u = u.replace(/\/models\/[^:\/]+:generateContent/, '/models/' + encodeURIComponent(model) + ':generateContent');
+    var b = body;
+    if (b && typeof b.model === 'string') {
+      b = {};
+      for (var k in body) b[k] = body[k];
+      b.model = model;
+    }
+    return { url: u, body: b };
+  }
+
+  function loadDeadModels() {
+    try {
+      var raw = localStorage.getItem('midad.deadmodels.v1');
+      if (!raw) return;
+      var d = JSON.parse(raw);
+      var now = Date.now();
+      for (var k in d) if (d[k] > now) gemState.dead[k] = d[k];
+    } catch (e) { /* ignore */ }
+  }
+  loadDeadModels();
+  (function () {
+    try {
+      var raw = localStorage.getItem('midad.keymodels.v1');
+      if (!raw) return;
+      var c = JSON.parse(raw);
+      if (c && c.names && c.names.length && (Date.now() - (c.at || 0)) < 12 * 3600 * 1000) gemState.keyModels = c.names;
+    } catch (e) { /* ignore */ }
+  })();
+
+  function modelChain(primary) {
+    if (/tts/i.test(primary || '')) return [primary];   // audio models only; a text model cannot answer TTS
+    var out = [];
+    if (primary) out.push(primary);
+    var cand = MODEL_PREF.slice();
+    var list = gemState.keyModels;
+    if (list && list.length) cand = cand.filter(function (m) { return list.indexOf(m) >= 0; });
+    for (var i = 0; i < cand.length; i++) if (out.indexOf(cand[i]) < 0) out.push(cand[i]);
+    var now = Date.now();
+    var alive = out.filter(function (m) { return !(gemState.dead[m] && gemState.dead[m] > now); });
+    if (!alive.length && primary) alive = [primary];
+    return alive.slice(0, 4);
+  }
+
+  function msToPacificMidnight() {
+    try {
+      var fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Los_Angeles', hour: '2-digit', hour12: false });
+      var d = new Date();
+      for (var i = 0; i < 26; i++) {
+        d = new Date(d.getTime() + 3600000);
+        var parts = fmt.formatToParts(d), hour = '';
+        for (var j = 0; j < parts.length; j++) if (parts[j].type === 'hour') hour = parts[j].value;
+        if (hour === '00' || hour === '24') return Math.max(60000, d.getTime() - Date.now());
+      }
+    } catch (e) { /* ignore */ }
+    return 6 * 3600 * 1000;
+  }
+
+  function setModelDead(model) {
+    gemState.dead[model] = Date.now() + msToPacificMidnight();
+    try { localStorage.setItem('midad.deadmodels.v1', JSON.stringify(gemState.dead)); } catch (e) { /* ignore */ }
+  }
+
+  function rawMessage(data) {
+    var m = (data && data.error && (data.error.message || data.error.status)) || '';
+    return String(m || '').slice(0, 400);
+  }
+
+  function classifyGem(status, data) {
+    var txt = rawMessage(data);
+    if (!status) return 'offline';
+    if (status === 401 || status === 403) return 'badkey';
+    if (status === 400) {
+      if (/API key not valid|API_KEY_INVALID/i.test(txt)) return 'badkey';
+      return 'badrequest';
+    }
+    if (status === 404) return 'nomodel';
+    if (status === 429) {
+      var q = parseQuotaError(data);
+      var id = String((q && q.id) || '');
+      var blob = txt + ' ' + id;
+      if (/day|daily|per_day|PerDay/i.test(blob)) return 'quota_day';
+      return 'rate';
+    }
+    if (status === 500 || status === 502 || status === 503 || status === 504) return 'overloaded';
+    if (status >= 500) return 'overloaded';
+    return 'other';
+  }
+
+  function apiError(status, data, kind) {
+    var raw = rawMessage(data);
+    var tail = raw ? ' [' + status + '] ' + raw : '';
+    if (kind === 'offline') return 'مفيش نت أو الاتصال اتقطع. اتأكد من الشبكة وجرّب تاني.';
+    if (kind === 'badkey') return 'المفتاح مش مقبول عند جوجل. اتأكد إنه مكتوب صح وإن Generative Language API مفعّل عليه، أو حط مفتاح تاني من الإعدادات.' + tail;
+    if (kind === 'quota_day') return 'رصيد المفتاح المجاني خلص النهاردة على الموديلات اللي جربتها. بيرجع ' + nextResetLabel() + '. أو حط مفتاح تاني من الإعدادات.' + tail;
+    if (kind === 'rate') return 'بعّت طلبات كتير في وقت قصير. استنى نص دقيقة وجرّب تاني.' + tail;
+    if (kind === 'overloaded') return 'جوجل مشغولة دلوقتي على كل الموديلات اللي جربتها. جرّب تاني بعد دقيقة، أو حط مفتاح تاني.' + tail;
+    if (kind === 'nomodel') return 'الموديل ده مش متاح للمفتاح بتاعك. هجرّب موديل تاني لوحده.' + tail;
+    if (kind === 'badrequest') return 'الطلب مرفوض من جوجل. جرّب تاني، ولو كرر نفسه ابعتلي الرسالة اللي في الآخر.' + tail;
+    return 'حصل خطأ (' + status + ').' + tail;
+  }
+
+  function failKey(primary) { return 'f|' + (primary || '') + '|' + String(settings.key || '').slice(-6); }
+
+  function rememberFail(primary, err) {
+    if (!err || !err.kind) return;
+    var ttl = 0;
+    if (err.kind === 'quota_day') ttl = msToPacificMidnight();
+    else if (err.kind === 'overloaded') ttl = 45000;
+    else if (err.kind === 'rate') ttl = 20000;
+    else if (err.kind === 'offline') ttl = 8000;
+    else if (err.kind === 'badkey') ttl = 10 * 60000;
+    if (!ttl) return;
+    failCache[failKey(primary)] = { kind: err.kind, status: err.status || 0, raw: err.raw || '', until: Date.now() + ttl };
+  }
+
+  function recentFail(primary) {
+    var f = failCache[failKey(primary)];
+    if (!f) return null;
+    if (f.until < Date.now()) { delete failCache[failKey(primary)]; return null; }
+    return f;
+  }
+
+  function postJson(url, body, opts) {
+    opts = opts || {};
+    var onStatus = typeof opts.onStatus === 'function' ? opts.onStatus : function () { };
+    var primary = modelFromUrl(url) || (body && body.model) || settings.model || '';
+    if (!opts.force) {
+      var f = recentFail(primary);
+      if (f) {
+        var ce = new Error(apiError(f.status, null, f.kind) + (f.raw ? ' [' + f.status + '] ' + f.raw : ''));
+        ce.kind = f.kind;
+        ce.status = f.status;
+        ce.cached = true;
+        return Promise.reject(ce);
+      }
+    }
+    var chain = modelChain(primary);
+    var lastErr = null;
+    var sawQuotaDay = false;
+
+    return (async function () {
+      for (var i = 0; i < chain.length; i++) {
+        var model = chain[i];
+        var req = withModel(url, body, model);
+        var attempt = 0, delay = 700;
+        while (attempt < 3) {
+          onStatus({ phase: attempt ? 'retry' : 'try', model: model, index: i, count: chain.length, attempt: attempt });
+          var res = null, data = null, netErr = null;
+          try {
+            res = await fetch(req.url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.key },
+              body: JSON.stringify(req.body)
+            });
+            data = await res.json().catch(function () { return null; });
+          } catch (e) { netErr = e; }
+
+          if (netErr) {
+            var oe = new Error(apiError(0, null, 'offline'));
+            oe.kind = 'offline';
+            lastErr = oe;
+            attempt++;
+            if (attempt < 3) { onStatus({ phase: 'retry', kind: 'offline', model: model, attempt: attempt, index: i, count: chain.length }); await waitMs(delay); delay *= 2; continue; }
+            rememberFail(primary, oe);
+            throw oe;
+          }
+          if (res && res.ok) {
+            gemState.last = { model: model, at: Date.now(), ok: true };
+            return { data: data };
+          }
+          var kind = classifyGem(res ? res.status : 0, data);
+          var err = new Error(apiError(res ? res.status : 0, data, kind));
+          err.status = res ? res.status : 0;
+          err.kind = kind;
+          err.model = model;
+          err.raw = rawMessage(data);
+          err.retryLegacy = !!(res && (res.status === 400 || res.status === 404));
+          if (res && res.status === 429) err.quota = parseQuotaError(data);
+          lastErr = err;
+          if (kind === 'badkey' || kind === 'badrequest' || kind === 'nomodel') { rememberFail(primary, err); throw err; }
+          if (kind === 'quota_day') { sawQuotaDay = true; setModelDead(model); break; }
+          attempt++;
+          if (attempt < 3) {
+            onStatus({ phase: 'retry', kind: kind, model: model, attempt: attempt, index: i, count: chain.length });
+            await waitMs(delay + Math.floor(Math.random() * 300));
+            delay *= 2;
+            continue;
+          }
+          break;
+        }
+      }
+      if (lastErr) {
+        if (sawQuotaDay) {
+          var qs = lastErr.status || 429;
+          var qe = new Error(apiError(qs, null, 'quota_day') + (lastErr.raw ? ' [' + qs + '] ' + lastErr.raw : ''));
+          qe.kind = 'quota_day';
+          qe.status = qs;
+          qe.raw = lastErr.raw || '';
+          rememberFail(primary, qe);
+          throw qe;
+        }
+        rememberFail(primary, lastErr);
+        throw lastErr;
+      }
+      var fe = new Error(apiError(0, null, 'offline'));
+      fe.kind = 'offline';
+      throw fe;
+    })();
+  }
+
 
   function legacySchema(s) {
     if (Array.isArray(s)) return s.map(legacySchema);
@@ -1798,26 +2017,7 @@
     return s;
   }
 
-  function postJson(url, body) {
-    return fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': settings.key },
-      body: JSON.stringify(body)
-    }).then(function (res) {
-      return res.json().catch(function () { return null; }).then(function (data) {
-        if (!res.ok) {
-          var err = new Error(apiError(res.status, data));
-          err.status = res.status;
-          err.retryLegacy = (res.status === 400 || res.status === 404);
-          if (res.status === 429) err.quota = parseQuotaError(data);
-          throw err;
-        }
-        return { data: data };
-      });
-    });
-  }
-
-  function callApi(prompt, system) {
+  function callApi(prompt, system, opts) {
     var model = settings.model || 'gemini-4-hydrogen';
     bumpQuota('text');
     return postJson(API_URL, {
@@ -1827,14 +2027,14 @@
       generation_config: { max_output_tokens: settings.depth === 'normal' ? 2200 : 3600, thinking_level: 'low' },
       response_format: { type: 'text', mime_type: 'application/json', schema: SCHEMA },
       store: false
-    }).catch(function (err) {
+    }, opts).catch(function (err) {
       if (!err || !err.retryLegacy) throw err;
       // older projects still answer on the classic endpoint
       return postJson('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         systemInstruction: { parts: [{ text: system }] },
         generationConfig: { maxOutputTokens: 2600, responseMimeType: 'application/json', responseSchema: legacySchema(SCHEMA) }
-      });
+      }, opts);
     });
   }
 
@@ -2559,6 +2759,7 @@
   // ---------------------------------------------------------- chat state
 
   var chatState = { msgs: [], mode: 'explain', sid: '', at: 0 };
+  var chatForce = false;
 
   function sessionsAll() { return loadJson(LS_SESS, {}); }
   function sessionsOf(doc) {
@@ -2903,9 +3104,9 @@
     return head;
   }
 
-  function askMode(kind, text, label) {
-    if (kind === 'explain') return askModel(buildPrompt(text, settings.lang), CHAT_SYS, SCHEMA, 3000);
-    return askModel(modePrompt(kind, text, label), CHAT_SYS, MODE_SCHEMAS[kind], kind === 'quiz' ? 3000 : 2200);
+  function askMode(kind, text, label, opts) {
+    if (kind === 'explain') return askModel(buildPrompt(text, settings.lang), CHAT_SYS, SCHEMA, 3000, opts);
+    return askModel(modePrompt(kind, text, label), CHAT_SYS, MODE_SCHEMAS[kind], kind === 'quiz' ? 3000 : 2200, opts);
   }
 
   // ---------------------------------------------------------- chat flow
@@ -2950,7 +3151,7 @@
     var label = rangeLabel(rng.from, rng.to);
 
     chatState.msgs.push({ role: 'user', text: text, at: Date.now() });
-    var msg = { role: 'ai', kind: kind, label: 'بجهّز ' + modeById(kind).label + '…', at: Date.now(), from: rng.from, to: rng.to, range: label };
+    var msg = { role: 'ai', kind: kind, label: 'بجهّز ' + modeById(kind).label + '…', loading: true, at: Date.now(), from: rng.from, to: rng.to, range: label };
     chatState.msgs.push(msg);
     if (!chatState.sid) { chatState.sid = 's' + Date.now(); chatState.at = Date.now(); }
     if (!chatState.at) chatState.at = Date.now();
@@ -2976,7 +3177,17 @@
     if (body.length > 14000) body = body.slice(0, 14000) + '\n…';
     markStudied(doc, secs[0]);
     touchDay('chat');
-    askMode(kind, body, label).then(function (rawJson) {
+    var force = chatForce;
+    chatForce = false;
+    var onStatus = function (st) {
+      if (!st) return;
+      if (st.phase === 'retry') msg.label = 'جوجل مشغولة، بعيد المحاولة…';
+      else if (st.index > 0) msg.label = 'بجرّب موديل تاني… (' + (st.index + 1) + ' من ' + st.count + ')';
+      else msg.label = 'بجهّز ' + modeById(kind).label + '…';
+      msg.loading = true;
+      chatRender();
+    };
+    askMode(kind, body, label, { onStatus: onStatus, force: force }).then(function (rawJson) {
       var data = parseJson(rawJson);
       msg.loading = false;
       msg.data = data;
@@ -2996,7 +3207,7 @@
           delete msg.error;
           msg.loading = true;
           chatRender();
-          return askMode(kind, body, label).then(function (rawJson) {
+          return askMode(kind, body, label, { onStatus: onStatus }).then(function (rawJson) {
             var data = parseJson(rawJson);
             msg.loading = false;
             msg.data = data;
@@ -3070,6 +3281,7 @@
         if (chatState.msgs[i] && chatState.msgs[i].role === 'user') { text = chatState.msgs[i].text; chatState.msgs.splice(i, 2); break; }
       }
       chatRender();
+      chatForce = true;
       if (text) chatAsk(text);
     }
   }
