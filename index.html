@@ -88,12 +88,51 @@
     </div>
 
     <nav class="tabs" id="tabs" role="tablist">
+      <button type="button" role="tab" data-pane="home" class="tab">الرئيسية</button>
+      <button type="button" role="tab" data-pane="chat" class="tab is-active">المحادثة</button>
       <button type="button" role="tab" data-pane="lessons" class="tab">الدروس</button>
-      <button type="button" role="tab" data-pane="reader" class="tab is-active">النص</button>
-      <button type="button" role="tab" data-pane="explain" class="tab">الشرح</button>
+      <button type="button" role="tab" data-pane="reader" class="tab">النص</button>
     </nav>
 
     <div class="work">
+      <!-- home -->
+      <section class="pane pane-full pane-home" id="pane-home" data-pane="home">
+        <div class="pane-head">
+          <h2>الرئيسية</h2>
+          <span class="muted small" id="home-book-name"></span>
+        </div>
+        <div id="home-body"><p class="empty">ارفع كتاب الأول.</p></div>
+      </section>
+
+      <!-- chat -->
+      <section class="pane pane-full pane-chat" id="pane-chat" data-pane="chat">
+        <div class="pane-head">
+          <h2>محادثة الكتاب</h2>
+          <div class="row" style="gap:6px">
+            <button type="button" class="btn btn-ghost small" id="btn-chat-new">جلسة جديدة</button>
+            <button type="button" class="btn btn-ghost small" id="btn-chat-sessions">جلساتي</button>
+          </div>
+        </div>
+        <div class="chat-log" id="chat-log"></div>
+        <div class="chat-modes" id="chat-modes"></div>
+        <form class="chat-ask" id="chat-form" autocomplete="off">
+          <textarea id="chat-input" rows="1" placeholder="اسأل عن صفحة…"></textarea>
+          <button type="submit" class="btn btn-primary" id="chat-send">ابعت</button>
+        </form>
+      </section>
+
+      <!-- weak points -->
+      <section class="pane pane-full pane-weak" id="pane-weak" data-pane="weak">
+        <div class="pane-head"><h2>نقاط الضعف</h2></div>
+        <div id="weak-body"></div>
+      </section>
+
+      <!-- sessions -->
+      <section class="pane pane-full pane-sessions" id="pane-sessions" data-pane="sessions">
+        <div class="pane-head"><h2>جلساتي</h2></div>
+        <div id="sessions-body"></div>
+      </section>
+
 
       <!-- lessons -->
       <aside class="pane pane-lessons" id="pane-lessons" data-pane="lessons">

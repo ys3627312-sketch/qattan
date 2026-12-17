@@ -1412,7 +1412,8 @@
       for (var i = 0; i < doc.sections.length; i++) if (doc.sections[i].id === keepSectionId) sec = doc.sections[i];
     }
     openSection(sec || doc.sections[0]);
-    if (window.innerWidth < 900 && !keepSectionId) setPane('lessons');
+    setPane('home');
+    renderHome();
     saveDoc(doc);
   }
 
@@ -2062,8 +2063,13 @@
 
   function setPane(name) {
     var panes = document.querySelectorAll('.pane');
+    var full = (name === 'home' || name === 'chat' || name === 'weak' || name === 'sessions');
     for (var i = 0; i < panes.length; i++) {
-      panes[i].classList.toggle('hidden', window.innerWidth < 900 && panes[i].dataset.pane !== name);
+      var p = panes[i];
+      var isFull = p.classList.contains('pane-full');
+      if (full) p.classList.toggle('hidden', !(isFull && p.dataset.pane === name));
+      else if (isFull) p.classList.add('hidden');
+      else p.classList.toggle('hidden', window.innerWidth < 900 && p.dataset.pane !== name);
     }
     var tabs = document.querySelectorAll('.tab');
     for (var j = 0; j < tabs.length; j++) tabs[j].classList.toggle('is-active', tabs[j].dataset.pane === name);
@@ -2272,6 +2278,8 @@
     });
     $('#btn-paste').addEventListener('click', handlePaste);
 
+    initStudy();
+
     // saved doc
     var saved = loadSavedDoc();
     if (saved && saved.doc) {
@@ -2418,6 +2426,836 @@
   function currentPaneName() {
     var active = document.querySelector('.tab.is-active');
     return active ? active.dataset.pane : 'reader';
+  }
+
+
+  // ================================================== STUDY: home, chat, quiz, weak points
+
+  var LS_STATS = 'midad.stats.v1';
+  var LS_SESS = 'midad.sessions.v1';
+
+  function dayKey(d) {
+    d = d || new Date();
+    return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+  }
+  function loadJson(k, def) {
+    try { var r = localStorage.getItem(k); return r ? JSON.parse(r) : def; } catch (e) { return def; }
+  }
+  function saveJson(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* quota */ } }
+
+  var stats = (function () {
+    var s = loadJson(LS_STATS, null);
+    if (!s || typeof s !== 'object') s = {};
+    if (!s.days) s.days = {};
+    if (!s.weak) s.weak = {};
+    if (!s.lessons) s.lessons = {};
+    return s;
+  })();
+  function saveStats() { saveJson(LS_STATS, stats); }
+
+  function touchDay(kind) {
+    var k = dayKey();
+    var d = stats.days[k] || { chat: 0, quiz: 0, read: 0 };
+    d[kind] = (d[kind] || 0) + 1;
+    stats.days[k] = d;
+    saveStats();
+    renderHome();
+  }
+
+  function streakDays() {
+    var n = 0, d = new Date();
+    for (var i = 0; i < 400; i++) {
+      var row = stats.days[dayKey(d)];
+      if (row && (row.chat || row.quiz || row.read)) { n++; }
+      else if (i > 0) { break; }
+      d.setDate(d.getDate() - 1);
+    }
+    return n;
+  }
+
+  function bookKey(doc) { return (doc && doc.name ? doc.name : '') + '|' + (doc && doc.pageCount ? doc.pageCount : 0); }
+  function lessonKey(doc, sec) { return bookKey(doc) + '|' + (sec && sec.id ? sec.id : ''); }
+  function markStudied(doc, sec) {
+    if (!doc || !sec) return;
+    stats.lessons[lessonKey(doc, sec)] = Date.now();
+    saveStats();
+  }
+  function studiedCount(doc) {
+    if (!doc || !doc.sections) return 0;
+    var n = 0;
+    for (var i = 0; i < doc.sections.length; i++) if (stats.lessons[lessonKey(doc, doc.sections[i])]) n++;
+    return n;
+  }
+  function progressPct(doc) {
+    if (!doc || !doc.sections || !doc.sections.length) return 0;
+    return Math.round(studiedCount(doc) / doc.sections.length * 100);
+  }
+
+  function weakAdd(doc, page, label, q, correct) {
+    if (!doc || !page) return;
+    var k = bookKey(doc) + '|' + page;
+    var w = stats.weak[k] || { page: page, label: label || ('صفحة ' + page), wrong: 0, right: 0, samples: [], at: 0 };
+    if (correct) w.right++; else { w.wrong++; if (q && w.samples.length < 6) w.samples.push(q); }
+    w.at = Date.now();
+    stats.weak[k] = w;
+    saveStats();
+  }
+  function weakList(doc) {
+    var out = [];
+    for (var k in stats.weak) {
+      var w = stats.weak[k];
+      if (!w || !w.wrong) continue;
+      if (doc && k.indexOf(bookKey(doc) + '|') !== 0) continue;
+      out.push(w);
+    }
+    out.sort(function (a, b) { return (b.wrong - b.right) - (a.wrong - a.right); });
+    return out;
+  }
+
+  // ---------------------------------------------------------- page ranges
+
+  function arDigits(s) {
+    return String(s || '')
+      .replace(/[\u0660-\u0669]/g, function (d) { return String(d.charCodeAt(0) - 0x0660); })
+      .replace(/[\u06F0-\u06F9]/g, function (d) { return String(d.charCodeAt(0) - 0x06F0); });
+  }
+
+  function parseRange(text, doc, sec) {
+    var t = arDigits(text);
+    var m = t.match(/(\d+)\s*(?:-|–|—|to|ل|إلى|الى|لـ|حتى|لغاية)\s*(\d+)/);
+    if (m) return { from: Math.max(1, +m[1]), to: Math.max(1, +m[2]) };
+    var s = t.match(/(?:صفحة|صفحه|صفحات|درس|الدرس|جزء|ص)\s*(?:رقم\s*)?(\d+)/);
+    if (s) return { from: +s[1], to: +s[1] };
+    var any = t.match(/\d+/);
+    if (any) return { from: +any[0], to: +any[0] };
+    var cur = sec && sec.page ? sec.page : 1;
+    if (/الجاي|اللي بعد|التالية|التالي|بعدها|الجديدة/.test(t)) return { from: cur + 1, to: cur + 2 };
+    return { from: cur, to: cur };
+  }
+
+  function sectionsInRange(doc, from, to) {
+    var out = [];
+    if (!doc || !doc.sections) return out;
+    for (var i = 0; i < doc.sections.length; i++) {
+      var s = doc.sections[i];
+      var a = s.pageFrom || s.page || 0;
+      var b = s.pageTo || s.page || a;
+      if (b >= from && a <= to) out.push(s);
+    }
+    return out;
+  }
+
+  function rangeLabel(from, to) { return from === to ? ('صفحة ' + from) : ('صفحات ' + from + '–' + to); }
+
+  function rangeText(doc, secs) {
+    var parts = [];
+    for (var i = 0; i < secs.length; i++) {
+      var t = sectionText(doc, secs[i]);
+      if (t && t.trim()) parts.push(t.trim());
+    }
+    return parts.join('\n\n');
+  }
+
+  // ---------------------------------------------------------- chat state
+
+  var chatState = { msgs: [], mode: 'explain', sid: '', at: 0 };
+
+  function sessionsAll() { return loadJson(LS_SESS, {}); }
+  function sessionsOf(doc) {
+    var all = sessionsAll();
+    var list = all[bookKey(doc)];
+    return Array.isArray(list) ? list : [];
+  }
+  function saveChat(doc) {
+    if (!doc || !chatState.msgs.length) return;
+    var all = sessionsAll();
+    var list = all[bookKey(doc)] || [];
+    var rec = { id: chatState.sid || ('s' + Date.now()), at: chatState.at || Date.now(), msgs: chatState.msgs };
+    var found = false;
+    for (var i = 0; i < list.length; i++) if (list[i].id === rec.id) { list[i] = rec; found = true; }
+    if (!found) list.unshift(rec);
+    all[bookKey(doc)] = list.slice(0, 30);
+    saveJson(LS_SESS, all);
+    chatState.sid = rec.id;
+  }
+
+  var MODES = [
+    { id: 'explain', label: 'شرح', verb: 'اشرح' },
+    { id: 'summary', label: 'تلخيص', verb: 'لخّص' },
+    { id: 'quiz', label: 'كويز', verb: 'اعمل كويز على' },
+    { id: 'essay', label: 'أسئلة مقالية', verb: 'أسئلة مقالية على' },
+    { id: 'cards', label: 'فلاش كاردز', verb: 'فلاش كاردز على' },
+    { id: 'map', label: 'خريطة ذهنية', verb: 'خريطة ذهنية على' }
+  ];
+
+  function modeById(id) {
+    for (var i = 0; i < MODES.length; i++) if (MODES[i].id === id) return MODES[i];
+    return MODES[0];
+  }
+
+  function chatChips() {
+    var host = $('#chat-modes');
+    if (!host) return;
+    host.innerHTML = '';
+    for (var i = 0; i < MODES.length; i++) {
+      (function (m) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'chip' + (chatState.mode === m.id ? ' is-on' : '');
+        b.textContent = m.label;
+        b.addEventListener('click', function () {
+          chatState.mode = m.id;
+          chatChips();
+          var sec = state.section;
+          var p = sec && sec.page ? sec.page : 1;
+          $('#chat-input').value = m.verb + ' صفحة ' + p;
+          $('#chat-input').focus();
+        });
+        host.appendChild(b);
+      })(MODES[i]);
+    }
+  }
+
+  function chatEmpty() {
+    var sec = state.section;
+    var page = sec && sec.page ? sec.page : 1;
+    var title = sec ? sec.title : 'الكتاب';
+    return '<div class="chat-hello">' +
+      '<div class="chat-hello-icon">✦</div>' +
+      '<h3>ابدأ من ' + escapeHtml(title) + '</h3>' +
+      '<p class="muted small">اسأل عن أي صفحة أو نطاق صفحات، والشرح هيكون من الكتاب نفسه. اختار وضع من تحت أو اكتب سؤالك.</p>' +
+      '<div class="chat-quick">' +
+      '<button type="button" class="btn btn-soft small" data-quick="explain">اشرح صفحة ' + page + '</button>' +
+      '<button type="button" class="btn btn-ghost small" data-quick="next">الصفحة الجاية</button>' +
+      '<button type="button" class="btn btn-ghost small" data-quick="quiz">كويز سريع</button>' +
+      '</div></div>';
+  }
+
+  function chatRender() {
+    var log = $('#chat-log');
+    if (!log) return;
+    log.innerHTML = '';
+    if (!chatState.msgs.length) {
+      log.innerHTML = chatEmpty();
+      var qs = log.querySelectorAll('[data-quick]');
+      for (var q = 0; q < qs.length; q++) {
+        qs[q].addEventListener('click', function (ev) {
+          var kind = ev.currentTarget.dataset.quick;
+          var sec = state.section;
+          var page = sec && sec.page ? sec.page : 1;
+          if (kind === 'next') { chatState.mode = 'explain'; chatAsk('اشرح الصفحة ' + (page + 1)); return; }
+          chatState.mode = kind;
+          chatChips();
+          chatAsk(modeById(kind).verb + ' صفحة ' + page);
+        });
+      }
+      return;
+    }
+    for (var i = 0; i < chatState.msgs.length; i++) {
+      var m = chatState.msgs[i];
+      var wrap = document.createElement('div');
+      wrap.dataset.idx = String(i);
+      if (m.role === 'user') {
+        wrap.className = 'chat-msg chat-user';
+        wrap.innerHTML = '<div class="bubble">' + escapeHtml(m.text) + '</div>';
+      } else {
+        wrap.className = 'chat-msg chat-ai';
+        wrap.innerHTML = renderAnswer(m);
+      }
+      log.appendChild(wrap);
+      if (m.role === 'ai' && m.kind === 'quiz' && m.data && m.data.questions) {
+        renderQuizInto(wrap, m);
+      }
+      if (m.role === 'ai' && m.kind === 'map' && m.data) {
+        var host = wrap.querySelector('.map-wrap');
+        if (host) renderMindMap(host, m.data);
+      }
+      if (m.role === 'ai' && m.kind === 'cards' && m.data && m.data.cards) {
+        var cs = wrap.querySelectorAll('.fcard');
+        for (var c = 0; c < cs.length; c++) {
+          cs[c].addEventListener('click', function (ev) { ev.currentTarget.classList.toggle('is-flipped'); });
+        }
+      }
+    }
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function renderAnswer(m) {
+    if (m.error) {
+      return '<div class="ai-card ai-error"><strong>مش قادر أكمل</strong><p>' + escapeHtml(m.error) + '</p>' +
+        '<div class="row"><button type="button" class="btn btn-soft small" data-retry="1">جرّب تاني</button></div></div>';
+    }
+    if (m.loading) return '<div class="ai-card"><p><span class="spinner"></span> ' + escapeHtml(m.label || 'بجهّز…') + '</p></div>';
+    var d = m.data || {};
+    if (m.kind === 'explain') {
+      var h = '<div class="ai-card"><div class="ai-head"><span class="ai-tag">شرح · ' + escapeHtml(m.range || '') + '</span>' +
+        '<button type="button" class="btn btn-ghost small" data-read="1">اقرا</button></div>';
+      if (d.title) h += '<h3 class="ai-title">' + escapeHtml(d.title) + '</h3>';
+      if (d.key_points && d.key_points.length) {
+        h += '<ul class="ai-points">';
+        for (var i = 0; i < d.key_points.length; i++) h += '<li>' + escapeHtml(d.key_points[i]) + '</li>';
+        h += '</ul>';
+      }
+      if (d.explanation) {
+        var ps = String(d.explanation).split(/\n+/).filter(function (x) { return x.trim(); });
+        h += '<div class="ai-text">';
+        for (var j = 0; j < ps.length; j++) h += '<p>' + escapeHtml(ps[j].trim()) + '</p>';
+        h += '</div>';
+      }
+      if (d.example) h += '<p class="ai-eg"><strong>مثال: </strong>' + escapeHtml(d.example) + '</p>';
+      if (d.terms && d.terms.length) {
+        h += '<div class="ai-terms">';
+        for (var t = 0; t < d.terms.length; t++) h += '<div class="ai-term"><strong>' + escapeHtml(d.terms[t].term || '') + '</strong><span>' + escapeHtml(d.terms[t].definition || '') + '</span></div>';
+        h += '</div>';
+      }
+      if (d.questions && d.questions.length) {
+        h += '<details class="ai-q"><summary>اختبر نفسك (' + d.questions.length + ')</summary>';
+        for (var k = 0; k < d.questions.length; k++) {
+          h += '<div class="ai-qrow"><p class="q">' + escapeHtml(d.questions[k].q || '') + '</p><p class="a">' + escapeHtml(d.questions[k].a || '') + '</p></div>';
+        }
+        h += '</details>';
+      }
+      return h + '</div>';
+    }
+    if (m.kind === 'summary') {
+      var s2 = '<div class="ai-card"><div class="ai-head"><span class="ai-tag">تلخيص · ' + escapeHtml(m.range || '') + '</span>' +
+        '<button type="button" class="btn btn-ghost small" data-read="1">اقرا</button></div>';
+      if (d.title) s2 += '<h3 class="ai-title">' + escapeHtml(d.title) + '</h3>';
+      if (d.points && d.points.length) {
+        s2 += '<ul class="ai-points">';
+        for (var p2 = 0; p2 < d.points.length; p2++) s2 += '<li>' + escapeHtml(d.points[p2]) + '</li>';
+        s2 += '</ul>';
+      }
+      if (d.summary) s2 += '<div class="ai-text"><p>' + escapeHtml(d.summary) + '</p></div>';
+      return s2 + '</div>';
+    }
+    if (m.kind === 'quiz') {
+      return '<div class="ai-card"><div class="ai-head"><span class="ai-tag">كويز · ' + escapeHtml(m.range || '') + '</span>' +
+        '<span class="ai-score" data-score></span></div><div class="quiz-host"></div></div>';
+    }
+    if (m.kind === 'essay') {
+      var e = '<div class="ai-card"><div class="ai-head"><span class="ai-tag">أسئلة مقالية · ' + escapeHtml(m.range || '') + '</span></div>';
+      var qs2 = d.questions || [];
+      for (var z = 0; z < qs2.length; z++) {
+        e += '<div class="ai-qrow"><p class="q">' + escapeHtml(qs2[z].q || '') + '</p>' +
+          '<details><summary>الإجابة النموذجية</summary><p class="a">' + escapeHtml(qs2[z].model_answer || '') + '</p></details></div>';
+      }
+      return e + '</div>';
+    }
+    if (m.kind === 'cards') {
+      var c2 = '<div class="ai-card"><div class="ai-head"><span class="ai-tag">فلاش كاردز · ' + escapeHtml(m.range || '') + '</span></div><div class="cards-grid">';
+      var cards = d.cards || [];
+      for (var v = 0; v < cards.length; v++) {
+        c2 += '<button type="button" class="fcard"><span class="fc-front">' + escapeHtml(cards[v].front || '') + '</span>' +
+          '<span class="fc-back">' + escapeHtml(cards[v].back || '') + '</span></button>';
+      }
+      return c2 + '</div></div>';
+    }
+    if (m.kind === 'map') {
+      return '<div class="ai-card"><div class="ai-head"><span class="ai-tag">خريطة ذهنية · ' + escapeHtml(m.range || '') + '</span>' +
+        '<button type="button" class="btn btn-ghost small" data-mapdl="1">حمّل صورة</button></div><div class="map-wrap"></div></div>';
+    }
+    return '<div class="ai-card"><p>' + escapeHtml(d.text || '') + '</p></div>';
+  }
+
+  // ---------------------------------------------------------- quiz engine
+
+  function renderQuizInto(wrap, m) {
+    var host = wrap.querySelector('.quiz-host');
+    if (!host) return;
+    var st = m.qstate || (m.qstate = { i: 0, chosen: -1, right: 0, done: false });
+    var qs = m.data.questions || [];
+    var scoreEl = wrap.querySelector('[data-score]');
+    if (scoreEl) scoreEl.textContent = st.done ? (st.right + ' / ' + qs.length) : (st.i + 1) + ' / ' + qs.length;
+    if (!qs.length) { host.innerHTML = '<p class="muted">الكويز رجع فاضي. جرّب تاني.</p>'; return; }
+    if (st.done) {
+      host.innerHTML = '<div class="quiz-done"><strong>خلصت: ' + st.right + ' من ' + qs.length + '</strong>' +
+        '<p class="muted small">' + (st.right === qs.length ? 'كل الإجابات صح.' : 'الأخطاء اتحفظت في نقاط الضعف.') + '</p>' +
+        '<div class="row"><button type="button" class="btn btn-soft small" data-weak="1">راجع نقاط الضعف</button>' +
+        '<button type="button" class="btn btn-ghost small" data-again="1">كويز تاني</button></div></div>';
+      var wb = host.querySelector('[data-weak]');
+      if (wb) wb.addEventListener('click', function () { openWeak(); });
+      var ag = host.querySelector('[data-again]');
+      if (ag) ag.addEventListener('click', function () { chatState.mode = 'quiz'; chatChips(); chatAsk('اعمل كويز على صفحة ' + (m.from || 1)); });
+      return;
+    }
+    var q = qs[st.i];
+    var opts = q.options || [];
+    var html = '<div class="quiz-q"><p class="quiz-stem">' + escapeHtml(q.q || '') + '</p><div class="quiz-opts">';
+    for (var i = 0; i < opts.length; i++) {
+      var cls = 'quiz-opt';
+      if (st.chosen >= 0) {
+        if (i === q.answerIndex) cls += ' is-right';
+        else if (i === st.chosen) cls += ' is-wrong';
+      }
+      html += '<button type="button" class="' + cls + '" data-opt="' + i + '">' + escapeHtml(opts[i]) + '</button>';
+    }
+    html += '</div>';
+    if (st.chosen >= 0 && q.why) html += '<p class="quiz-why">' + escapeHtml(q.why) + '</p>';
+    if (st.chosen >= 0) html += '<button type="button" class="btn btn-primary small" data-next="1">' + (st.i + 1 < qs.length ? 'اللي بعده' : 'شوف النتيجة') + '</button>';
+    html += '</div>';
+    host.innerHTML = html;
+    var btns = host.querySelectorAll('[data-opt]');
+    for (var b = 0; b < btns.length; b++) {
+      btns[b].addEventListener('click', function (ev) {
+        if (st.chosen >= 0) return;
+        var idx = +ev.currentTarget.dataset.opt;
+        st.chosen = idx;
+        var ok = idx === q.answerIndex;
+        if (ok) st.right++;
+        weakAdd(state.doc, m.from || (state.section && state.section.page) || 1, m.range, q.q, ok);
+        touchDay('quiz');
+        saveChat(state.doc);
+        renderQuizInto(wrap, m);
+      });
+    }
+    var nx = host.querySelector('[data-next]');
+    if (nx) nx.addEventListener('click', function () {
+      st.chosen = -1;
+      st.i++;
+      if (st.i >= qs.length) { st.done = true; st.i = qs.length - 1; }
+      saveChat(state.doc);
+      renderQuizInto(wrap, m);
+      if (st.done) { renderHome(); }
+    });
+  }
+
+  // ---------------------------------------------------------- modes: prompts
+
+  var CHAT_SYS = 'أنت مدرّس خصوصي بيشرح من كتاب الطالب نفسه. بترجع JSON بس، من غير أي كلام براه.';
+  var MODE_SCHEMAS = {
+    summary: {
+      type: 'object',
+      properties: { title: { type: 'string' }, points: { type: 'array', items: { type: 'string' } }, summary: { type: 'string' } },
+      required: ['title', 'points', 'summary']
+    },
+    quiz: {
+      type: 'object',
+      properties: {
+        questions: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              q: { type: 'string' },
+              options: { type: 'array', items: { type: 'string' } },
+              answerIndex: { type: 'integer' },
+              why: { type: 'string' }
+            },
+            required: ['q', 'options', 'answerIndex', 'why']
+          }
+        }
+      },
+      required: ['questions']
+    },
+    essay: {
+      type: 'object',
+      properties: {
+        questions: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { q: { type: 'string' }, model_answer: { type: 'string' }, marks: { type: 'string' } },
+            required: ['q', 'model_answer']
+          }
+        }
+      },
+      required: ['questions']
+    },
+    cards: {
+      type: 'object',
+      properties: {
+        cards: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { front: { type: 'string' }, back: { type: 'string' } },
+            required: ['front', 'back']
+          }
+        }
+      },
+      required: ['cards']
+    },
+    map: {
+      type: 'object',
+      properties: {
+        title: { type: 'string' },
+        branches: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { label: { type: 'string' }, children: { type: 'array', items: { type: 'string' } } },
+            required: ['label', 'children']
+          }
+        }
+      },
+      required: ['title', 'branches']
+    }
+  };
+
+  function modePrompt(kind, text, label) {
+    var head = 'النص من كتاب الطالب (' + label + '):\n"""\n' + text + '\n"""\n\n';
+    if (kind === 'summary') return head + 'لخّص النص ده للطالب: title قصير، من 5 لـ8 نقاط أساسية كل نقطة جملة، وsummary من 3 لـ5 جمل بتمسك الفكرة الأساسية. استخدم كلام الكتاب نفسه في النقاط.';
+    if (kind === 'quiz') return head + 'اعمل 6 أسئلة اختيار من متعدد من النص ده بس. كل سؤال له 4 اختيارات وإجابة صح واحدة (answerIndex من 0 لـ3) وجملة why تشرح ليه الإجابة صح. الأسئلة تقيس الفهم مش الحفظ الحرفي، وممنوع أي معلومة من برّه النص.';
+    if (kind === 'essay') return head + 'اعمل من 4 لـ5 أسئلة مقالية من النص ده بس، وكل سؤال معاه إجابة نموذجية من النص نفسه، وmarks تقديري (مثلاً "٤ درجات").';
+    if (kind === 'cards') return head + 'اعمل من 8 لـ12 فلاش كارد من النص ده. front سؤال أو مصطلح قصير، back الإجابة في سطر أو سطرين من الكتاب.';
+    if (kind === 'map') return head + 'اعمل خريطة ذهنية للنص ده: title الموضوع، وbranches من 3 لـ6 فروع، كل فرع label قصير ومعاه children من 2 لـ4 نقاط قصيرة من النص.';
+    return head;
+  }
+
+  function askMode(kind, text, label) {
+    if (kind === 'explain') return askModel(buildPrompt(text, settings.lang), CHAT_SYS, SCHEMA, 3000);
+    return askModel(modePrompt(kind, text, label), CHAT_SYS, MODE_SCHEMAS[kind], kind === 'quiz' ? 3000 : 2200);
+  }
+
+  // ---------------------------------------------------------- chat flow
+
+  function ensurePages(doc, secs) {
+    var todo = [];
+    for (var i = 0; i < secs.length; i++) if (secs[i].ocr && !docOcrDone(secs[i])) todo.push(secs[i]);
+    if (!todo.length) return Promise.resolve(0);
+    var chain = Promise.resolve();
+    for (var j = 0; j < todo.length; j++) {
+      (function (sec) {
+        chain = chain.then(function () {
+          return transcribePage(doc, sec.page).then(function (text) {
+            if (text && !(sec.end > sec.start)) sectionFromOcrText(doc, sec, text);
+            return text;
+          });
+        });
+      })(todo[j]);
+    }
+    return chain.then(function () {
+      renderLessons(doc.sections, currentFilter());
+      return todo.length;
+    });
+  }
+
+  function chatAsk(raw) {
+    var doc = state.doc;
+    if (!doc) { toast('ارفع ملف الأول.'); return; }
+    var text = String(raw || '').trim();
+    if (!text) return;
+    var kind = chatState.mode || 'explain';
+    // explicit mode words in the text win over the chip
+    if (/^(لخّص|تلخيص)/.test(text)) kind = 'summary';
+    else if (/كويز|اختبر|أسئلة اختيار/.test(text)) kind = 'quiz';
+    else if (/مقالي/.test(text)) kind = 'essay';
+    else if (/فلاش|كارد/.test(text)) kind = 'cards';
+    else if (/خريطة|خرائط/.test(text)) kind = 'map';
+    else if (/اشرح|فسّر|فسر|يعني إيه/.test(text)) kind = 'explain';
+
+    var rng = parseRange(text, doc, state.section);
+    var secs = sectionsInRange(doc, rng.from, rng.to);
+    var label = rangeLabel(rng.from, rng.to);
+
+    chatState.msgs.push({ role: 'user', text: text, at: Date.now() });
+    var msg = { role: 'ai', kind: kind, label: 'بجهّز ' + modeById(kind).label + '…', at: Date.now(), from: rng.from, to: rng.to, range: label };
+    chatState.msgs.push(msg);
+    if (!chatState.sid) { chatState.sid = 's' + Date.now(); chatState.at = Date.now(); }
+    if (!chatState.at) chatState.at = Date.now();
+    chatRender();
+    saveChat(doc);
+    $('#chat-input').value = '';
+
+    var proceed = function () {
+    if (!settings.key) {
+      msg.loading = false;
+      msg.error = 'محتاج مفتاح Gemini. افتح الإعدادات وحط المفتاح، وبعدها ارجع لي.';
+      chatRender();
+      return;
+    }
+    var body = rangeText(doc, secs);
+    if (!body.trim()) {
+      msg.loading = false;
+      if (doc.ocr) msg.error = 'الصفحات دي لسه متقريتش من صورها. افتح تاب النص واقراها الأول، وبعدها اسألني.';
+      else msg.error = 'مفيش نص في الصفحات دي. جرّب نطاق صفحات تاني.';
+      chatRender();
+      return;
+    }
+    if (body.length > 14000) body = body.slice(0, 14000) + '\n…';
+    markStudied(doc, secs[0]);
+    touchDay('chat');
+    askMode(kind, body, label).then(function (rawJson) {
+      var data = parseJson(rawJson);
+      msg.loading = false;
+      msg.data = data;
+      if (kind === 'quiz') msg.qstate = { i: 0, chosen: -1, right: 0, done: false };
+      chatRender();
+      saveChat(doc);
+      renderHome();
+    }).catch(function (err) {
+      msg.loading = false;
+      var st = err && err.status;
+      msg.error = (err && err.message) || String(err);
+      chatRender();
+      saveChat(doc);
+      if (st === 400 || st === 404) {
+        ensureModel().then(function (changed) {
+          if (!changed) return false;
+          delete msg.error;
+          msg.loading = true;
+          chatRender();
+          return askMode(kind, body, label).then(function (rawJson) {
+            var data = parseJson(rawJson);
+            msg.loading = false;
+            msg.data = data;
+            if (kind === 'quiz') msg.qstate = { i: 0, chosen: -1, right: 0, done: false };
+            chatRender();
+            saveChat(doc);
+            return true;
+          }).catch(function (e2) {
+            msg.loading = false;
+            msg.error = (e2 && e2.message) || String(e2);
+            chatRender();
+          });
+        });
+      }
+    });
+    };
+
+    if (doc.ocr) {
+      var need = [];
+      for (var ni = 0; ni < secs.length; ni++) if (secs[ni].ocr && !docOcrDone(secs[ni])) need.push(secs[ni]);
+      if (need.length) {
+        msg.label = need.length > 1 ? "بقرا الصفحات من الصور…" : "بقرا الصفحة من الصورة…";
+        chatRender();
+        ensurePages(doc, secs).then(function () { proceed(); }).catch(function (e) {
+          msg.loading = false;
+          msg.error = (e && e.message) || String(e);
+          chatRender();
+          saveChat(doc);
+        });
+        return;
+      }
+    }
+    proceed();
+  }
+
+  function cardPlain(host) {
+    var parts = [];
+    var t = host.querySelector('.ai-title');
+    if (t) parts.push(t.textContent.trim());
+    var pts = host.querySelectorAll('.ai-points li');
+    for (var i = 0; i < pts.length; i++) parts.push(pts[i].textContent.trim());
+    var ps = host.querySelectorAll('.ai-text p');
+    for (var j = 0; j < ps.length; j++) parts.push(ps[j].textContent.trim());
+    var eg = host.querySelector('.ai-eg');
+    if (eg) parts.push(eg.textContent.trim());
+    var terms = host.querySelectorAll('.ai-term');
+    for (var k = 0; k < terms.length; k++) parts.push(terms[k].textContent.trim());
+    return parts.join('\n');
+  }
+
+  function chatActions(ev) {
+    var btn = ev.target && ev.target.closest ? ev.target.closest('[data-read],[data-mapdl],[data-retry]') : null;
+    if (!btn) return;
+    var host = btn.closest('.chat-msg');
+    var idx = host ? Number(host.dataset.idx) : -1;
+    if (btn.hasAttribute('data-read')) {
+      var plain = cardPlain(host);
+      if (!plain) { toast('مفيش نص يتقرا هنا.'); return; }
+      var chunks = chunkText(plain, 220).map(function (t) { return { text: t, sentences: [] }; });
+      ttsStart(chunks, 'chat', 0);
+      return;
+    }
+    if (btn.hasAttribute('data-mapdl')) {
+      var svg = host.querySelector('svg');
+      if (svg) downloadSvg(svg, 'mindmap.png');
+      return;
+    }
+    if (btn.hasAttribute('data-retry') && idx >= 0) {
+      var text = '';
+      for (var i = idx - 1; i >= 0; i--) {
+        if (chatState.msgs[i] && chatState.msgs[i].role === 'user') { text = chatState.msgs[i].text; chatState.msgs.splice(i, 2); break; }
+      }
+      chatRender();
+      if (text) chatAsk(text);
+    }
+  }
+
+  function chatOpenSession(rec) {
+    chatState.sid = rec.id;
+    chatState.at = rec.at;
+    chatState.msgs = rec.msgs || [];
+    chatRender();
+    setPane('chat');
+  }
+
+  function chatNew() {
+    chatState = { msgs: [], mode: chatState.mode, sid: '', at: 0 };
+    chatRender();
+    setPane('chat');
+  }
+
+  function openChat() {
+    setPane('chat');
+    chatRender();
+  }
+
+  // ---------------------------------------------------------- home + weak points
+
+  function renderHome() {
+    var host = $('#home-body');
+    if (!host) return;
+    var doc = state.doc;
+    var st = streakDays();
+    var pct = progressPct(doc);
+    var weak = weakList(doc);
+    var sessions = doc ? sessionsOf(doc).length : 0;
+    var html = '<div class="home-cards">' +
+      '<div class="hcard"><span class="hnum">' + st + '</span><span class="hlab">يوم متواصل</span></div>' +
+      '<div class="hcard"><span class="hnum">' + pct + '%</span><span class="hlab">خلصت من الكتاب</span></div>' +
+      '<div class="hcard"><span class="hnum">' + weak.length + '</span><span class="hlab">نقطة محتاجة مراجعة</span></div>' +
+      '<div class="hcard"><span class="hnum">' + sessions + '</span><span class="hlab">جلسة مذاكرة</span></div>' +
+      '</div>';
+    if (doc) {
+      html += '<div class="home-book"><div><strong>' + escapeHtml(doc.name || 'الكتاب') + '</strong>' +
+        '<span class="muted small">' + (doc.pageCount || doc.sections.length) + ' صفحة · ' + studiedCount(doc) + ' صفحة اتذاكرت</span></div>' +
+        '<button type="button" class="btn btn-primary small" data-go="chat">كمّل مذاكرة</button></div>';
+    }
+    html += '<div class="home-actions">' +
+      '<button type="button" class="btn btn-soft" data-go="explain">اشرح الصفحة اللي وقفت عندها</button>' +
+      '<button type="button" class="btn btn-soft" data-go="quiz">كويز سريع</button>' +
+      '<button type="button" class="btn btn-soft" data-go="weak">راجع نقاط الضعف</button>' +
+      '<button type="button" class="btn btn-ghost" data-go="sessions">جلساتي</button>' +
+      '</div>';
+    if (weak.length) {
+      html += '<div class="home-weak"><h3>نقاط الضعف</h3>';
+      for (var i = 0; i < weak.length && i < 5; i++) {
+        html += '<div class="weak-row"><span>' + escapeHtml(weak[i].label) + '</span>' +
+          '<span class="weak-bad">' + weak[i].wrong + ' غلط</span>' +
+          '<button type="button" class="btn btn-ghost small" data-weakpage="' + weak[i].page + '">راجعها</button></div>';
+      }
+      html += '</div>';
+    }
+    host.innerHTML = html;
+    var gos = host.querySelectorAll('[data-go]');
+    for (var g = 0; g < gos.length; g++) {
+      gos[g].addEventListener('click', function (ev) {
+        var k = ev.currentTarget.dataset.go;
+        if (k === 'weak') { openWeak(); return; }
+        if (k === 'sessions') { openSessions(); return; }
+        chatState.mode = k === 'quiz' ? 'quiz' : 'explain';
+        openChat();
+        chatChips();
+        var sec = state.section;
+        var page = sec && sec.page ? sec.page : 1;
+        chatAsk((k === 'quiz' ? 'اعمل كويز على صفحة ' : 'اشرح صفحة ') + page);
+      });
+    }
+    var wps = host.querySelectorAll('[data-weakpage]');
+    for (var w = 0; w < wps.length; w++) {
+      wps[w].addEventListener('click', function (ev) {
+        var page = ev.currentTarget.dataset.weakpage;
+        var sec = findPageSection(+page);
+        if (sec) openSection(sec);
+        chatState.mode = 'quiz';
+        openChat();
+        chatChips();
+        chatAsk('اعمل كويز على صفحة ' + page);
+      });
+    }
+  }
+
+  function openWeak() {
+    setPane('weak');
+    renderWeak();
+  }
+
+  function renderWeak() {
+    var host = $('#weak-body');
+    if (!host) return;
+    var weak = weakList(state.doc);
+    if (!weak.length) {
+      host.innerHTML = '<div class="empty-card"><strong>مفيش نقاط ضعف لسه</strong>اعمل كويز الأول، وأنا هجمع اللي بتغلط فيه هنا.</div>';
+      return;
+    }
+    var html = '<p class="muted small">مرتبة بالأكثر غلط. دوس «راجعها» وهعملك كويز على الصفحة دي بس.</p>';
+    for (var i = 0; i < weak.length; i++) {
+      html += '<div class="weak-card"><div class="weak-head"><strong>' + escapeHtml(weak[i].label) + '</strong>' +
+        '<span class="weak-bad">' + weak[i].wrong + ' غلط · ' + weak[i].right + ' صح</span></div>';
+      if (weak[i].samples && weak[i].samples.length) {
+        html += '<ul class="weak-samples">';
+        for (var s = 0; s < weak[i].samples.length && s < 3; s++) html += '<li>' + escapeHtml(weak[i].samples[s]) + '</li>';
+        html += '</ul>';
+      }
+      html += '<button type="button" class="btn btn-soft small" data-rev="' + weak[i].page + '">راجعها</button></div>';
+    }
+    host.innerHTML = html;
+    var rv = host.querySelectorAll('[data-rev]');
+    for (var r = 0; r < rv.length; r++) {
+      rv[r].addEventListener('click', function (ev) {
+        var page = ev.currentTarget.dataset.rev;
+        var sec = findPageSection(+page);
+        if (sec) openSection(sec);
+        chatState.mode = 'quiz';
+        openChat();
+        chatChips();
+        chatAsk('اعمل كويز على صفحة ' + page);
+      });
+    }
+  }
+
+  function openSessions() {
+    setPane('sessions');
+    renderSessions();
+  }
+
+  function renderSessions() {
+    var host = $('#sessions-body');
+    if (!host) return;
+    var list = state.doc ? sessionsOf(state.doc) : [];
+    if (!list.length) {
+      host.innerHTML = '<div class="empty-card"><strong>مفيش جلسات</strong>أول ما تسأل في المحادثة، الجلسة بتتحفظ هنا لوحدها.</div>';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < list.length; i++) {
+      var rec = list[i];
+      var first = '';
+      for (var j = 0; j < rec.msgs.length; j++) if (rec.msgs[j].role === 'user') { first = rec.msgs[j].text; break; }
+      var when = new Date(rec.at || Date.now());
+      html += '<button type="button" class="sess-row" data-sid="' + escapeHtml(rec.id) + '">' +
+        '<span class="sess-title">' + escapeHtml(first || 'جلسة') + '</span>' +
+        '<span class="muted small">' + when.toLocaleDateString('ar-EG') + ' · ' + rec.msgs.length + ' رسالة</span></button>';
+    }
+    host.innerHTML = html;
+    var rows = host.querySelectorAll('[data-sid]');
+    for (var r = 0; r < rows.length; r++) {
+      rows[r].addEventListener('click', function (ev) {
+        var id = ev.currentTarget.dataset.sid;
+        var list2 = sessionsOf(state.doc);
+        for (var k = 0; k < list2.length; k++) if (list2[k].id === id) { chatOpenSession(list2[k]); return; }
+      });
+    }
+  }
+
+  function initStudy() {
+    var form = $('#chat-form');
+    if (form) {
+      form.addEventListener('submit', function (ev) {
+        ev.preventDefault();
+        chatAsk($('#chat-input').value);
+      });
+    }
+    var input = $('#chat-input');
+    if (input) {
+      input.addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); chatAsk(input.value); }
+      });
+    }
+    var logEl = $('#chat-log');
+    if (logEl) logEl.addEventListener('click', chatActions);
+    var nb = $('#btn-chat-new');
+    if (nb) nb.addEventListener('click', chatNew);
+    var sb = $('#btn-chat-sessions');
+    if (sb) sb.addEventListener('click', openSessions);
+    var hb = $('#btn-home');
+    if (hb) hb.addEventListener('click', function () { setPane('home'); renderHome(); });
+    chatChips();
+    chatRender();
+    renderHome();
   }
 
   function setPaneIfMobile(name) {
