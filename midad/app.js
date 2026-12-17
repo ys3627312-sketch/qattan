@@ -2883,7 +2883,8 @@
 
   function renderAnswer(m) {
     if (m.error) {
-      return '<div class="ai-card ai-error"><strong>مش قادر أكمل</strong><p>' + escapeHtml(m.error) + '</p>' +
+      return '<div class="ai-card ai-error"><strong>' + escapeHtml(m.errorTitle || 'مش قادر أكمل') + '</strong><p>' + escapeHtml(m.error) + '</p>' +
+        (m.errorRaw ? '<details class="err-det"><summary>تفاصيل من جوجل</summary><p class="err-raw">' + escapeHtml(m.errorRaw) + '</p></details>' : '') +
         '<div class="row"><button type="button" class="btn btn-soft small" data-retry="1">جرّب تاني</button></div></div>';
     }
     if (m.loading) return '<div class="ai-card"><p><span class="spinner"></span> ' + escapeHtml(m.label || 'بجهّز…') + '</p></div>';
@@ -3163,6 +3164,7 @@
     if (!settings.key) {
       msg.loading = false;
       msg.error = 'محتاج مفتاح Gemini. افتح الإعدادات وحط المفتاح، وبعدها ارجع لي.';
+      msg.errorTitle = 'محتاج مفتاح';
       chatRender();
       return;
     }
@@ -3198,7 +3200,11 @@
     }).catch(function (err) {
       msg.loading = false;
       var st = err && err.status;
-      msg.error = (err && err.message) || String(err);
+      var full = (err && err.message) || String(err);
+      var cut = full.indexOf(' [');
+      msg.error = cut > 0 ? full.slice(0, cut) : full;
+      msg.errorRaw = cut > 0 ? full.slice(cut + 1) : '';
+      msg.errorTitle = 'مش قادر أكمل';
       chatRender();
       saveChat(doc);
       if (st === 400 || st === 404) {
@@ -3217,7 +3223,11 @@
             return true;
           }).catch(function (e2) {
             msg.loading = false;
-            msg.error = (e2 && e2.message) || String(e2);
+            var f2 = (e2 && e2.message) || String(e2);
+            var c2 = f2.indexOf(' [');
+            msg.error = c2 > 0 ? f2.slice(0, c2) : f2;
+            msg.errorRaw = c2 > 0 ? f2.slice(c2 + 1) : '';
+            msg.errorTitle = 'مش قادر أكمل';
             chatRender();
           });
         });
